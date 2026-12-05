@@ -1,5 +1,5 @@
-<#
-  WeChat Voice Sender - 安装/自检脚本
+﻿<#
+  Chat Voice Sender - 安装/自检脚本
 
   作用：
     1. 检查 PowerShell 版本
@@ -17,7 +17,7 @@ function Write-Ok($t)   { Write-Host "  [OK] $t" -ForegroundColor Green }
 function Write-Warn2($t){ Write-Host "  [!]  $t" -ForegroundColor Yellow }
 function Write-Bad($t)  { Write-Host "  [X]  $t" -ForegroundColor Red }
 
-Write-Host "WeChat Voice Sender 安装检查" -ForegroundColor White
+Write-Host "Chat Voice Sender 安装检查" -ForegroundColor White
 
 # 1. PowerShell 版本
 Write-Step 'PowerShell'
@@ -80,7 +80,7 @@ if (-not $SkipShortcut) {
     Write-Step '桌面快捷方式'
     try {
         $desktop = [Environment]::GetFolderPath('Desktop')
-        $lnk = Join-Path $desktop 'WeChat Voice Sender.lnk'
+        $lnk = Join-Path $desktop 'Chat Voice Sender.lnk'
         $sh = New-Object -ComObject WScript.Shell
         $s = $sh.CreateShortcut($lnk)
         $s.TargetPath = Join-Path $PSScriptRoot 'launch.bat'
@@ -95,3 +95,4 @@ if (-not $SkipShortcut) {
 }
 
 Write-Host "`n完成。双击 launch.bat 或桌面快捷方式即可使用。" -ForegroundColor White
+

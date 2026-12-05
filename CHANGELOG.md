@@ -1,5 +1,21 @@
-# Changelog
+﻿# Changelog
 
+## v1.2.0 (2026-12-05)
+
+从"只支持微信"扩展成通用语音条工具，并留出给机器人用的接口。
+
+- **多软件支持**：微信 / QQ / 钉钉 / 抖音 / 小红书 / 飞书 / Telegram / Discord，
+  配置在 `src/apps.json`，加一条就能支持新软件；`auto` 模式不挑进程
+- **通用录音检测**：不再写死微信进程，改为「新出现的 Active 录音会话」判定，
+  支持 baseline 排除常驻占麦的程序
+- **给机器人用的 CLI**：`src/Send-Voice-Auto.ps1`（无人值守，返回 JSON，不带交互提示）
+- **本地 HTTP API**：`src/BotServer.ps1`
+  - `POST /play` / `GET /status` / `POST /cancel` / `GET /apps` / `GET /health`
+  - 只监听 127.0.0.1，可选 `-Token` 鉴权
+- 界面新增「目标软件」下拉框
+- 新增 `docs/bot-api.md`（含 Python / Node 示例），`bot.bat` 一键起服务
+- 新增 `tests/bot-test.ps1`（CLI + API 端到端）
+- 项目更名为 chat-voice-sender
 ## v1.1.0 (2026-12-05)
 
 交互重构：**点完播放就不用管了**。
@@ -22,3 +38,4 @@
 - 批量优化 `src/Optimize-Batch.ps1`
 - 安装脚本 `install.ps1`（自动安装 AudioDeviceCmdlets、检查 ffmpeg / VB-CABLE、建桌面快捷方式）
 - 自测脚本 `tests/self-test.ps1`（含可选的虚拟声卡端到端测试）
+

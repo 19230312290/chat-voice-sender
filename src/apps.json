@@ -1,0 +1,65 @@
+[
+  {
+    "id": "wechat",
+    "name": "微信",
+    "processes": ["Weixin", "WeChat"],
+    "hint": "点微信输入框右边的麦克风开始录音",
+    "maxSeconds": 60
+  },
+  {
+    "id": "qq",
+    "name": "QQ",
+    "processes": ["QQ", "QQNT", "QQScLauncher"],
+    "hint": "点 QQ 输入框上方的语音按钮开始录音",
+    "maxSeconds": 60
+  },
+  {
+    "id": "dingtalk",
+    "name": "钉钉",
+    "processes": ["DingTalk"],
+    "hint": "点钉钉输入框的语音按钮开始录音",
+    "maxSeconds": 60
+  },
+  {
+    "id": "douyin",
+    "name": "抖音",
+    "processes": ["Douyin", "抖音"],
+    "hint": "点抖音私信窗口的语音按钮开始录音",
+    "maxSeconds": 60
+  },
+  {
+    "id": "xiaohongshu",
+    "name": "小红书",
+    "processes": ["Xiaohongshu", "XhsApp", "小红书"],
+    "hint": "点小红书私信窗口的语音按钮开始录音",
+    "maxSeconds": 60
+  },
+  {
+    "id": "feishu",
+    "name": "飞书",
+    "processes": ["Feishu", "Lark"],
+    "hint": "点飞书输入框的语音按钮开始录音",
+    "maxSeconds": 60
+  },
+  {
+    "id": "telegram",
+    "name": "Telegram",
+    "processes": ["Telegram"],
+    "hint": "点 Telegram 输入框的麦克风开始录音",
+    "maxSeconds": 60
+  },
+  {
+    "id": "discord",
+    "name": "Discord",
+    "processes": ["Discord"],
+    "hint": "Discord 语音消息请用「发送语音消息」按钮",
+    "maxSeconds": 60
+  },
+  {
+    "id": "auto",
+    "name": "任意软件（自动识别）",
+    "processes": [],
+    "hint": "在任意软件里开始录音都算",
+    "maxSeconds": 60
+  }
+]

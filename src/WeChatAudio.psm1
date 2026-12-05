@@ -139,6 +139,121 @@ function Optimize-ForWeChat {
     }
 }
 
+# 软件配置 + 通用录音检测（追加到 WeChatAudio.psm1 前先看这里）
+
+# ---------------- 软件配置 ----------------
+
+function Get-ChatApps {
+    <#
+      .SYNOPSIS
+        读取 src/apps.json 里的软件列表（微信 / QQ / 钉钉 / 抖音 / 小红书 …）。
+    #>
+    param([string]$Path = '')
+    if (-not $Path) { $Path = Join-Path $PSScriptRoot 'apps.json' }
+    if (-not (Test-Path -LiteralPath $Path)) { throw "找不到软件配置：$Path" }
+    $apps = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
+    @($apps)
+}
+
+function Resolve-ChatApp {
+    <#
+      .SYNOPSIS
+        按 id 或显示名找软件配置；不传就返回 auto（任意软件）。
+    #>
+    param(
+        [string]$Id = '',
+        [string]$ConfigPath = ''
+    )
+    $apps = Get-ChatApps -Path $ConfigPath
+    if (-not $Id) { return ($apps | Where-Object { $_.id -eq 'auto' } | Select-Object -First 1) }
+
+    $hit = $apps | Where-Object { $_.id -eq $Id -or $_.name -eq $Id } | Select-Object -First 1
+    if (-not $hit) {
+        $ids = ($apps | ForEach-Object { "$($_.id)($($_.name))" }) -join ' / '
+        throw "未知的软件：$Id。可选：$ids"
+    }
+    $hit
+}
+
+# ---------------- 通用录音检测 ----------------
+
+function Get-ActiveCaptureSessions {
+    <#
+      .SYNOPSIS
+        列出当前默认录音设备上所有 Active 的音频会话（谁在占用麦克风）。
+
+      .DESCRIPTION
+        Windows Core Audio 会给每次麦克风占用建一个 audio session。
+        任何软件开始录音，都会在这里出现一条 Active 记录。
+    #>
+    try {
+        $col = (Get-AudioDevice -Recording).Device.AudioSessionManager.Sessions
+    } catch { return @() }
+    if (-not $col) { return @() }
+
+    $list = @()
+    for ($i = 0; $i -lt $col.Count; $i++) {
+        $s = $col[$i]
+        if ("$($s.State)" -ne 'AudioSessionStateActive') { continue }
+        $procId = [int]$s.ProcessID
+        if ($procId -eq 0) { continue }
+
+        $procName = $null
+        try { $procName = (Get-Process -Id $procId -ErrorAction Stop).ProcessName } catch { }
+        $list += [pscustomobject]@{
+            Pid         = $procId
+            ProcessName = $procName
+        }
+    }
+    @($list)
+}
+
+function Test-RecordingStarted {
+    <#
+      .SYNOPSIS
+        判断是否「有人刚开始录音」。
+
+      .DESCRIPTION
+        传入 baseline（等待开始时已有的会话 PID），只有新出现的 Active 会话才算数，
+        这样不会把一直占着麦克风的程序误判成刚开录。
+
+        匹配规则：
+          - $ProcessNames 为空，或指定了 -AnyProcess：任何新会话都算（通用模式）
+          - 否则只认进程名在列表里的（微信 / QQ / 钉钉 …）
+
+      .OUTPUTS
+        命中时返回会话对象（Pid / ProcessName），否则 $null。
+    #>
+    param(
+        [string[]]$ProcessNames = @(),
+        [int[]]$BaselinePids = @(),
+        [int[]]$IgnorePids = @(),
+        [switch]$AnyProcess
+    )
+
+    $selfPids = @($PID) + $IgnorePids
+    $sessions = Get-ActiveCaptureSessions
+
+    foreach ($s in $sessions) {
+        if ($selfPids -contains $s.Pid) { continue }
+        if ($BaselinePids -contains $s.Pid) { continue }
+
+        if (-not $AnyProcess -and $ProcessNames.Count -gt 0) {
+            if ($ProcessNames -notcontains $s.ProcessName) { continue }
+        }
+        return $s
+    }
+    return $null
+}
+
+function Get-RecordingBaseline {
+    <#
+      .SYNOPSIS
+        记录「现在已经在占麦克风」的进程 PID，用来做新会话判定。
+    #>
+    @((Get-ActiveCaptureSessions) | ForEach-Object { $_.Pid })
+}
+
 # ---------------- 设备切换 ----------------
 
 $script:OriginalPlayback  = $null
@@ -280,7 +395,13 @@ Export-ModuleMember -Function @(
     'Get-WeChatProcessIds',
     'Test-WeChatRecording',
     'Restore-DefaultPlayback',
-    'Restore-DefaultRecording'
+    'Restore-DefaultRecording',
+    'Get-ChatApps',
+    'Resolve-ChatApp',
+    'Get-ActiveCaptureSessions',
+    'Test-RecordingStarted',
+    'Get-RecordingBaseline'
 )
+
 
 

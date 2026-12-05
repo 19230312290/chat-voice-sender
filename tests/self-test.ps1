@@ -1,5 +1,5 @@
-<#
-  WeChat Voice Sender - 自测
+﻿<#
+  Chat Voice Sender - 自测
 
   不需要麦克风，也不需要人参与：生成测试音，跑一遍处理和界面加载。
   加 -WithAudio 会真的走一遍虚拟声卡（会短暂切换默认设备，播 2 秒）。
@@ -83,3 +83,4 @@ if ($failures -eq 0) {
     Write-Host ("{0} 项失败 ❌" -f $failures) -ForegroundColor Red
     exit 1
 }
+

@@ -1,5 +1,5 @@
-<#
-  WeChat Voice Sender - 命令行版
+﻿<#
+  Chat Voice Sender - 命令行版
 
   用法：
     powershell -ExecutionPolicy Bypass -File Send-Voice.ps1 -Path "D:\voice.wav"
@@ -14,6 +14,7 @@
 #>
 param(
     [string]$Path = "",
+    [string]$App = "auto",
     [switch]$NoOptimize,
     [int]$TailMs = 800
 )
@@ -22,6 +23,7 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'WeChatAudio.psm1') -Force
 
 Assert-Prerequisites
+$profile = Resolve-ChatApp -Id $App
 
 if (-not $Path) {
     Add-Type -AssemblyName System.Windows.Forms
@@ -49,7 +51,7 @@ try {
 
     Write-Host ""
     Write-Host ("  文件：{0}  ({1:N1} 秒)" -f (Split-Path $Path -Leaf), $dur) -ForegroundColor Cyan
-    Write-Host "  虚拟麦已就位，去微信点『录音』，然后回来按回车。" -ForegroundColor Yellow
+    Write-Host ("  虚拟麦已就位，去 {0} 点『录音』（{1}），然后回来按回车。" -f $profile.name, $profile.hint) -ForegroundColor Yellow
 
     Set-CableRecording
 
@@ -61,7 +63,7 @@ try {
     $player.PlaySync()
     Start-Sleep -Milliseconds $TailMs
 
-    Write-Host "  已播完 - 去微信点『停止』发送。" -ForegroundColor Green
+    Write-Host ("  已播完 - 去 {0} 点『停止』发送。" -f $profile.name) -ForegroundColor Green
     Read-Host "  停止录音后按回车，还原声卡" | Out-Null
 }
 finally {
@@ -69,3 +71,5 @@ finally {
     Remove-Item $tmp -ErrorAction SilentlyContinue
     Write-Host "  默认设备已还原。" -ForegroundColor Gray
 }
+
+

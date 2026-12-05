@@ -1,10 +1,13 @@
-﻿# WeChat Voice Sender · 微信语音条发送器
+# Chat Voice Sender · 语音条发送器
 
-把任意 **wav / mp3 / m4a** 变成微信里**真正的语音条**（绿色气泡），而不是一个文件卡片。
+把任意 **wav / mp3 / m4a** 变成聊天软件里**真正的语音条**（绿色气泡），而不是文件卡片。
 
-> 微信的语音条只能由客户端自己录音产生（内部编码成 SILK、8–16 kHz 单声道），
-> 你没法直接把音频文件拖进去变成语音。这个工具用**虚拟声卡**绕过这个限制：
-> 把音频送进「麦克风」，让微信自己去录。
+支持 **微信 / QQ / 钉钉 / 抖音 / 小红书 / 飞书 / Telegram / Discord**，
+以及任何"按一下开始录音"的软件（`auto` 模式不挑软件）。
+
+> 这些软件的语音条只能由客户端自己录音产生（内部编码成 SILK / AMR，8–16 kHz 单声道），
+> 你没法直接把音频文件拖进去变成语音。本工具用**虚拟声卡**绕过这个限制：
+> 把音频送进「麦克风」，让软件自己去录。
 
 ![界面截图](docs/screenshot.png)
 
@@ -12,13 +15,13 @@
 
 ## ✨ 特性
 
-- **拖拽即用**：把音频拖进窗口就行
-- **自动识别微信录音**：点完「播放」就不用管了——它会盯着 Windows 的麦克风会话，**你一按微信录音就自动开始播**
-- **播完立刻提醒**：蜂鸣 + 任务栏闪烁 + 大字「播放结束，点微信停止」，不会让你多录几秒静音
+- **多软件支持**：微信 / QQ / 钉钉 / 抖音 / 小红书 / 飞书 / Telegram / Discord，配置文件一行就能加新的
+- **自动识别开始录音**：点完「播放」就不用管了——它盯着 Windows 的麦克风会话，**你一按录音就自动开始播**
+- **播完立刻提醒**：蜂鸣 + 任务栏闪烁 + 大字「播放结束，点停止」，不会让你多录几秒静音
 - **清晰度优化**：两遍式响度归一（目标 −18 LUFS / 真峰值 ≤ −2 dBTP），消除削波，去掉低频轰鸣和刺耳齿音
 - **自动还原**：你点停止后自动把默认声卡换回去
-- **批量模式**：整个文件夹一键处理成适合微信的版本
-- **命令行模式**：可以接在 TTS / 变声器后面做流水线
+- **给机器人用的接口**：命令行 `Send-Voice-Auto.ps1` + 本地 HTTP API `BotServer.ps1`
+- **批量模式**：整个文件夹一键处理成适合语音条的版本
 
 ## 📊 效果实测
 
@@ -26,11 +29,11 @@
 
 | | 响度 | 真峰值 | 状态 |
 |---|---|---|---|
-| 处理前 | −13.37 LUFS | **+0.36 dBTP** | 已削波，微信再压一遍更糊 |
+| 处理前 | −13.37 LUFS | **+0.36 dBTP** | 已削波，再编码一遍更糊 |
 | 处理后 | −18.24 LUFS | **−3.43 dBTP** | 不削波，给编码器留足余量 |
 
 很多 TTS 的输出都会直接顶到 0 dBFS（实测某 IndexTTS 输出目录里 17 个文件有 12 个削波）；
-微信还有自己的 AGC，喂太响只会在编码前就失真。
+聊天软件的 AGC 还会再压一遍，喂太响只会在编码前就失真。
 
 ---
 
@@ -46,38 +49,54 @@
 ## 🚀 安装
 
 ```powershell
-git clone https://github.com/<你的用户名>/wechat-voice-sender.git
-cd wechat-voice-sender
+git clone https://github.com/<你的用户名>/chat-voice-sender.git
+cd chat-voice-sender
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
-
-`install.ps1` 会检查 PowerShell / 装 AudioDeviceCmdlets / 检查 ffmpeg 和 VB-CABLE / 在桌面建快捷方式。
 
 ## 🎬 使用
 
 ### 图形界面（推荐）
 
-双击桌面的 **WeChat Voice Sender**，或者直接运行 `launch.bat`：
+双击桌面的 **Chat Voice Sender**，或者运行 `launch.bat`：
 
-1. **把音频拖进窗口** → 显示文件名和时长
-2. **点「播放」** → 工具切好虚拟麦，状态变成
-   「🎤 虚拟麦已就绪，现在去微信按住/点击麦克风开始说话」
-3. **去微信按录音** → 工具**检测到麦克风被占用**，自动开始播放（约 0.7 秒内）
-4. **播完的一瞬间**：扬声器响一声提示音 + 任务栏闪烁 + 窗口大字「✅ 播放结束！现在点微信的『停止』」
-5. **你点微信停止** → 约 0.6 秒后工具检测到录音结束，自动把声卡还原
-
-全程你只需要：拖文件 → 点播放 → 按录音 → 按停止。
+1. **选目标软件**（下拉框，默认微信）
+2. **把音频拖进窗口** → 显示文件名和时长
+3. **点「播放」** → 工具切好虚拟麦并等待
+4. **去软件里按录音** → 检测到后自动播放（约 0.7 秒内）
+5. **播完的瞬间**：提示音 + 任务栏闪烁 + 大字「✅ 播放结束！现在点『停止』」
+6. **点停止** → 约 0.6 秒后自动还原声卡
 
 窗口里还有：
 
-- ☑ **清晰度优化**：默认开，播放前自动处理
+- ☑ **清晰度优化**：默认开
 - **另存优化版**：把处理后的版本存成 `xxx_wx.wav`
-- **取消/还原**：中途不想发了，一键把声卡换回去（关窗口也会自动还原）
+- **取消/还原**：中途不想发了，一键还原（关窗口也会还原）
+
+### 支持的软件
+
+| id | 软件 | 匹配进程 |
+|---|---|---|
+| `wechat` | 微信 | Weixin / WeChat |
+| `qq` | QQ | QQ / QQNT / QQScLauncher |
+| `dingtalk` | 钉钉 | DingTalk |
+| `douyin` | 抖音 | Douyin |
+| `xiaohongshu` | 小红书 | Xiaohongshu / XhsApp |
+| `feishu` | 飞书 | Feishu / Lark |
+| `telegram` | Telegram | Telegram |
+| `discord` | Discord | Discord |
+| `auto` | 任意软件 | （任何新出现的录音都算） |
+
+进程名对不上（软件改版）就用 `auto`，或者编辑 `src/apps.json` 加一条。
 
 ### 命令行
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File src\Send-Voice.ps1 -Path "D:\voice.wav"
+# 交互版（会等你在软件里点录音、按回车开始播）
+powershell -ExecutionPolicy Bypass -File src\Send-Voice.ps1 -Path "D:\voice.wav" -App qq
+
+# 无人值守版（自己等录音，播完就返回）
+powershell -ExecutionPolicy Bypass -File src\Send-Voice-Auto.ps1 -Path "D:\voice.wav" -App qq -Json
 ```
 
 ### 批量优化
@@ -86,69 +105,89 @@ powershell -ExecutionPolicy Bypass -File src\Send-Voice.ps1 -Path "D:\voice.wav"
 powershell -ExecutionPolicy Bypass -File src\Optimize-Batch.ps1 -Folder "D:\tts\out"
 ```
 
-在原目录生成 `xxx_wx.wav`；加 `-Overwrite` 直接覆盖原文件。
+在原目录生成 `xxx_wx.wav`；加 `-Overwrite` 直接覆盖。
+
+---
+
+## 🤖 给 AI 聊天机器人用
+
+两种方式，都在 [docs/bot-api.md](docs/bot-api.md) 里有完整说明和 Python / Node 示例。
+
+**1. 命令行**（机器人能执行进程就行）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File src\Send-Voice-Auto.ps1 -Path reply.wav -App qq -Json
+```
+
+返回 JSON：`{"ok":true,"phase":"done","detectedBy":"QQ","playedMs":7848,...}`，
+退出码 `0` 成功 / `1` 出错 / `2` 超时 / `3` 取消。
+
+**2. 本地 HTTP API**（跨语言最方便）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File src\BotServer.ps1 -Port 8765
+```
+
+```http
+POST /play   {"file":"D:\\tts\\reply.wav","app":"qq","timeoutSec":120}
+GET  /status → {"busy":true,"job":{"status":{"phase":"playing"}}}
+POST /cancel
+GET  /apps
+GET  /health
+```
+
+只监听 `127.0.0.1`；需要鉴权就加 `-Token abc123`（请求头 `X-Token`）。
+
+> 提示：全自动场景下，机器人先用 UI 自动化点「录音」，再调 `/play`，
+> 工具检测到麦克风被占用就会自动播放。
 
 ---
 
 ## 🔧 它是怎么工作的
 
 ```
-┌──────────┐   ┌─────────────────┐   ┌──────────────┐
-│ 你的音频  │──▶│ ffmpeg 处理链    │──▶│ 虚拟声卡      │
-│ wav/mp3  │   │ 高通/去齿音/归一 │   │ CABLE Input  │
-└──────────┘   └─────────────────┘   └──────┬───────┘
-                                            │
-                                    ┌───────▼───────┐
-                                    │ CABLE Output  │  ← 被当作"麦克风"
-                                    └───────┬───────┘
-                                            │
-                                    ┌───────▼───────┐
-                                    │   微信录音     │──▶ 绿色语音条
-                                    └───────────────┘
+你的音频 ──ffmpeg处理──▶ 虚拟声卡 CABLE Input
+                              │  VB-CABLE 内部回环
+                              ▼
+                      CABLE Output（被系统当作麦克风）
+                              │
+                         聊天软件录音 ──▶ 语音条
 ```
 
-**最关键的坑**：微信是在你**点录音那一刻**打开麦克风的。
-所以必须**先切好默认麦克风，再去微信点录音**——播放时才切已经晚了，微信早就绑在原来的麦克风上，录到的是一片静音。
-本工具在「拖入文件」时就切麦克风，播放时才切扬声器（这样你在等待期间还能听到电脑的其他声音）。
+**三个关键点**（细节见 [docs/how-it-works.md](docs/how-it-works.md)）：
 
-细节见 [docs/how-it-works.md](docs/how-it-works.md)。
+1. **软件是在你按下「录音」那一刻绑定麦克风的** —— 所以必须先切好默认麦克风，再去按录音
+2. **怎么知道它按了录音** —— Windows Core Audio 会给每次麦克风占用建一个 audio session，
+   里面带进程 PID 和 Active 状态；工具轮询这个信号
+3. **播完马上还原扬声器再响提示音** —— 这样提示音走你的音箱，不会被录进语音条
 
 ---
 
 ## ⚠️ 已知限制
 
-- 语音条**最长 60 秒**（微信限制），超过请分段或直接发文件
-- 微信会把音频重编码成 SILK（8–16 kHz 单声道）**并做降噪**，所以音质一定有损；
-  优化只能保证「进去之前」尽量干净
-- 微信 4.x 已经不支持老的「改 .amr 文件」把音频塞进语音条的办法
-- 部分微信版本如果**不跟随系统默认麦克风**，需要在微信「设置 → 音视频」里手动选 `CABLE Output`
+- 语音条大多有 **60 秒上限**，超过请分段
+- 软件会重编码（SILK / AMR，8–16 kHz 单声道）**并降噪**，音质一定有损；优化只能保证"进去之前"尽量干净
+- 微信 4.x 已不支持老的「改 .amr 文件」塞语音的办法
+- 如果软件**不跟随系统默认麦克风**（自己在设置里选了设备），需要手动把它的麦克风设成 `CABLE Output`
 
 ## 🩺 故障排查
 
-| 现象 | 原因 / 解决 |
-|---|---|
-| 录出来是静音 | 微信先绑定了旧麦克风。先拖文件（切麦）再去微信点录音 |
-| 电脑突然没声音 | 默认播放设备停在 CABLE 了，点窗口里的「还原声卡」，或关掉窗口 |
-| 提示「找不到 VB-CABLE」 | 没装或没重启，重装 VB-CABLE 并重启 |
-| 声音很糊/爆音 | 关掉「清晰度优化」以外的情况请开着；源文件削波严重时可用「另存优化版」 |
-| 播放了但没声音进微信 | 检查微信是否用了别的麦克风；或用系统「录音机」测一下 `CABLE Output` 有没有信号 |
+见 [docs/troubleshooting.md](docs/troubleshooting.md)。最常见的三条：
 
-更多见 [docs/troubleshooting.md](docs/troubleshooting.md)。
+| 现象 | 解决 |
+|---|---|
+| 录出来是静音 | 软件先绑定了旧麦克风。点「播放」后再去按录音 |
+| 电脑没声音了 | 默认播放设备停在 CABLE 了，点「取消/还原」或关窗口 |
+| 一直等不到录音 | 软件没在用默认麦克风；或改用 `-App auto` |
 
 ## 🧪 测试
 
 ```powershell
-# 基础自测：依赖、音频处理、界面加载（不需要麦克风）
-powershell -ExecutionPolicy Bypass -File tests\self-test.ps1
-
-# 加上虚拟声卡的真实播放
-powershell -ExecutionPolicy Bypass -File tests\self-test.ps1 -WithAudio
-
-# 端到端流程：用 ffmpeg 假装微信开始录音，验证「检测→自动播放→提示→还原」
-powershell -ExecutionPolicy Bypass -File tests\flow-test.ps1
-
-# 只验证录音检测逻辑
-powershell -ExecutionPolicy Bypass -File tests\detect-test.ps1
+powershell -ExecutionPolicy Bypass -File tests\self-test.ps1            # 基础：依赖/处理/界面
+powershell -ExecutionPolicy Bypass -File tests\self-test.ps1 -WithAudio  # 加上真实虚拟声卡
+powershell -ExecutionPolicy Bypass -File tests\detect-test.ps1           # 录音检测逻辑
+powershell -ExecutionPolicy Bypass -File tests\flow-test.ps1             # 界面端到端（ffmpeg 模拟录音）
+powershell -ExecutionPolicy Bypass -File tests\bot-test.ps1              # CLI + HTTP API
 ```
 
 ## 📄 许可
@@ -165,18 +204,14 @@ powershell -ExecutionPolicy Bypass -File tests\detect-test.ps1
 
 ## English
 
-**WeChat Voice Sender** turns any audio file into a real WeChat *voice message* bubble.
+**Chat Voice Sender** turns any audio file into a real *voice message* in chat apps
+(WeChat, QQ, DingTalk, Douyin, Xiaohongshu, Feishu, Telegram, Discord).
 
-WeChat only creates voice bubbles from its own microphone recording (SILK, 8–16 kHz mono),
-so a file cannot be imported as a voice message. This tool routes your audio through a
-virtual audio cable (VB-CABLE), so WeChat records it as if it came from a microphone.
+Voice messages in these apps can only be produced by the app's own recorder (SILK/AMR,
+8–16 kHz mono), so a file cannot be imported. This tool routes your audio through a virtual
+audio cable (VB-CABLE), so the app records it as if it came from a microphone.
 
-Features: drag & drop WPF UI, two-pass loudness normalisation (−18 LUFS / −3 dBTP, removes
-clipping), automatic device switching and restoration, CLI and batch modes.
-
-Requirements: Windows 10/11, PowerShell 5.1+, ffmpeg, VB-CABLE, AudioDeviceCmdlets.
-
-The critical detail: WeChat binds the microphone the moment you press *record*.
-Switch the default microphone **before** starting the recording — that is exactly what this
-tool does when you drop a file.
-
+- Detects when the target app starts recording (Windows Core Audio capture sessions)
+- Plays automatically, then restores the audio devices
+- Two-pass loudness normalisation (−18 LUFS / −3 dBTP) to avoid clipping
+- CLI (`Send-Voice-Auto.ps1`) and local HTTP API (`BotServer.ps1`) for chat bots

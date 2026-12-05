@@ -1,4 +1,4 @@
-# 它是怎么工作的
+﻿# 它是怎么工作的
 
 ## 问题：为什么不能直接发音频当语音
 
@@ -66,6 +66,23 @@ $sessions | Where-Object { $_.State -eq 'AudioSessionStateActive' -and $_.Proces
 > 实测：用 ffmpeg 占住 `CABLE Output` 时，会话列表里立刻出现
 > `pid=<ffmpeg 的 PID> state=AudioSessionStateActive`；停掉后变回 Inactive。
 
+## 支持多个软件
+
+检测逻辑本身跟软件无关——它只问「**谁新出现了 Active 的录音会话**」。
+所以微信、QQ、钉钉、抖音、小红书走的都是同一条路。
+
+`src/apps.json` 只是给每个软件配一个**进程名白名单**，用来避免误判
+（比如浏览器里某个网页偷偷开了麦克风）：
+
+```json
+{ "id": "qq", "name": "QQ", "processes": ["QQ", "QQNT"], "hint": "点输入框上方的语音按钮" }
+```
+
+- 白名单为空（`auto`）= 任何新出现的录音都算，最通用
+- 软件改版换了进程名 → 直接用 `auto`，或者改配置文件
+
+判定时用 **baseline**：开始等待前先记下"此刻已经在占麦克风"的 PID，
+之后只认 **新出现** 的会话，这样常驻占麦的程序（会议软件、录屏）不会误触发。
 ## 播完为什么要马上提醒
 
 微信录音会把「你按下停止」之前的一切都录进去。如果播完不提示，
@@ -128,3 +145,4 @@ $sessions | Where-Object { $_.State -eq 'AudioSessionStateActive' -and $_.Proces
 2. 用 ffmpeg 造一段「响到削波」的正弦音，跑优化，断言输出响度在 −18±2 LUFS、峰值 ≤ −2 dBTP
 3. 加载 WPF 界面（验证 XAML 没写错）
 4. `-WithAudio` 时额外跑一遍真实链路：切设备 → 播 2 秒 → 还原，并检查设备确实还原了
+

@@ -1,5 +1,5 @@
-<#
-  WeChat Voice Sender - 批量优化
+﻿<#
+  Chat Voice Sender - 批量优化
 
   把一个文件夹里的音频全部处理成适合微信语音的版本（默认输出 xxx_wx.wav）。
 
@@ -49,3 +49,4 @@ foreach ($f in $files) {
 }
 
 Write-Host "完成。" -ForegroundColor Cyan
+

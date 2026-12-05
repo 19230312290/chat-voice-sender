@@ -1,5 +1,5 @@
-$ErrorActionPreference = 'Stop'
-$repo = 'C:\Users\Lenovo\Documents\deepseek-harness\default-workspace\wechat-voice-sender'
+﻿$ErrorActionPreference = 'Stop'
+$repo = 'C:\Users\Lenovo\Documents\deepseek-harness\default-workspace\chat-voice-sender'
 Import-Module "$repo\src\WeChatAudio.psm1" -Force
 
 "导出函数: " + ((Get-Command -Module WeChatAudio).Name -join ', ')
@@ -27,3 +27,4 @@ Start-Sleep -Seconds 1
 Set-AudioDevice -Index $orig.Index | Out-Null
 Remove-Item $tmp -ErrorAction SilentlyContinue
 "设备已还原: " + (Get-AudioDevice -Recording).Name
+

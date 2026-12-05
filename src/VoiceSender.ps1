@@ -1,5 +1,5 @@
 ﻿<#
-  WeChat Voice Sender - 图形界面
+  Chat Voice Sender - 图形界面
 
   交互流程：
     拖入音频 -> 点「播放」 -> 工具切好虚拟麦并等待
@@ -34,7 +34,7 @@ trap {
     try { $msg | Out-File "$env:TEMP\wechat_voice_sender_error.log" -Append -Encoding UTF8 } catch { }
     try {
         Add-Type -AssemblyName System.Windows.Forms
-        [System.Windows.Forms.MessageBox]::Show($msg, 'WeChat Voice Sender · 出错了', 'OK', 'Error') | Out-Null
+        [System.Windows.Forms.MessageBox]::Show($msg, 'Chat Voice Sender · 出错了', 'OK', 'Error') | Out-Null
     } catch { Write-Host $msg }
     exit 1
 }
@@ -80,10 +80,68 @@ $script:State = @{
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WeChat Voice Sender" Height="500" Width="560"
+        Title="Chat Voice Sender" Height="500" Width="560"
         WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize"
         Background="#12141a" AllowDrop="True" FontFamily="Microsoft YaHei UI">
   <Window.Resources>
+    <Style x:Key="DarkComboItem" TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="#cfd7e6"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBoxItem">
+            <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="4">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#243049"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="DarkCombo" TargetType="ComboBox">
+      <Setter Property="Foreground" Value="#cfd7e6"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="ItemContainerStyle" Value="{StaticResource DarkComboItem}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid>
+              <Border x:Name="Bd" Background="#1b2130" BorderBrush="#2f3a52" BorderThickness="1" CornerRadius="6"/>
+              <ToggleButton Focusable="False" ClickMode="Press"
+                            IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"/></ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter Margin="10,0,26,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"/>
+              <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                    Data="M0,0 L8,0 L4,5 Z" Fill="#8d97ab"/>
+              <Popup AllowsTransparency="True" Placement="Bottom" Focusable="False"
+                     IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Slide">
+                <Border Background="#1b2130" BorderBrush="#2f3a52" BorderThickness="1" CornerRadius="6"
+                        MinWidth="{TemplateBinding ActualWidth}" Margin="0,2,0,0" MaxHeight="240">
+                  <ScrollViewer><StackPanel IsItemsHost="True"/></ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#3b82f6"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="FlatButton" TargetType="Button">
       <Setter Property="Background" Value="#232a38"/>
       <Setter Property="Foreground" Value="#cfd7e6"/>
@@ -125,10 +183,17 @@ $xaml = @'
       </StackPanel>
     </Border>
 
-    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="2,0,0,8">
-      <CheckBox Name="OptCheck" IsChecked="True" Foreground="#cfd7e6" VerticalAlignment="Center"
-                Content="清晰度优化（-18 LUFS / 峰值 -3 dB）"/>
-    </StackPanel>
+    <Grid Grid.Row="2" Margin="2,0,0,8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0" Orientation="Horizontal">
+        <TextBlock Text="目标软件" Foreground="#7b8496" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <ComboBox Name="AppCombo" Style="{StaticResource DarkCombo}" Width="190" Height="28" VerticalContentAlignment="Center"/>
+      </StackPanel>
+      <CheckBox Grid.Column="1" Name="OptCheck" IsChecked="True" Foreground="#cfd7e6"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Content="清晰度优化"/>
+    </Grid>
 
     <TextBlock Grid.Row="3" Name="Status" Text="等待文件…" Foreground="#f0a04b" FontSize="14" Margin="0,0,0,12"
                TextWrapping="Wrap" LineHeight="22"/>
@@ -154,6 +219,12 @@ $status     = $win.FindName('Status')
 $playBtn    = $win.FindName('PlayBtn')
 $restoreBtn = $win.FindName('RestoreBtn')
 $optCheck   = $win.FindName('OptCheck')
+$appCombo   = $win.FindName('AppCombo')
+
+$script:Apps = @(Get-ChatApps)
+foreach ($a in $script:Apps) { [void]$appCombo.Items.Add($a.name) }
+$wechatIdx = [array]::IndexOf([string[]]@($script:Apps | ForEach-Object { $_.id }), 'wechat')
+$appCombo.SelectedIndex = if ($wechatIdx -ge 0) { $wechatIdx } else { 0 }
 $saveBtn    = $win.FindName('SaveBtn')
 
 # ---------------- 状态显示 ----------------
@@ -248,12 +319,14 @@ $script:Ticker.Add_Tick({
             $playBtn.IsEnabled = $true
             return
         }
-        if (Test-WeChatRecording -ProcessNames $script:WatchNames) { Write-Flow "detected: 检测到微信录音"; Start-Playback }
+        $hit = Test-RecordingStarted -ProcessNames $script:State.MatchNames -BaselinePids $script:State.Baseline
+        if ($hit) { Write-Flow ("detected: {0}(pid {1}) 开始录音" -f $hit.ProcessName, $hit.Pid); Start-Playback }
         return
     }
 
     if ($phase -eq 'awaitstop') {
-        if (Test-WeChatRecording -ProcessNames $script:WatchNames) {
+        $still = Test-RecordingStarted -ProcessNames $script:State.MatchNames -BaselinePids $script:State.Baseline
+        if ($still) {
             $script:State.QuietTicks = 0
         } else {
             $script:State.QuietTicks++
@@ -344,6 +417,10 @@ function Begin-Send {
         $script:State.TmpWav = $tmp
         $script:State.Duration = Get-MediaDuration -Path $tmp
 
+        $script:State.Profile = $script:Apps[$appCombo.SelectedIndex]
+        $script:State.MatchNames = if ($PretendProcess) { @($PretendProcess) } else { @($script:State.Profile.processes) }
+        $script:State.Baseline = Get-RecordingBaseline
+
         Set-CableRecording
     } catch {
         Set-Status ("出错：" + $_.Exception.Message) '#e06c75'
@@ -356,9 +433,9 @@ function Begin-Send {
     $script:State.WaitDeadline = (Get-Date).AddMinutes(2)
     $script:State.QuietTicks = 0
     $script:Ticker.Start()
-    $dropHint.Text = "等你按微信录音…"
-    Set-Status "🎤 虚拟麦已就绪，现在去微信按住/点击麦克风开始说话 —— 检测到录音我会自动播放" '#3b82f6'
-    Write-Flow "waiting: 等待微信录音"
+    $dropHint.Text = "等你按 $($script:State.Profile.name) 录音…"
+    Set-Status ("🎤 虚拟麦已就绪，现在去 $($script:State.Profile.name)：$($script:State.Profile.hint)`n检测到录音我会自动播放") '#3b82f6'
+    Write-Flow ("waiting: 等待 {0} 录音（匹配 {1}）" -f $script:State.Profile.name, ($script:State.MatchNames -join ','))
 }
 
 $playBtn.Add_Click({ Begin-Send })
@@ -440,6 +517,11 @@ if ($AutoTest) {
 }
 
 $win.ShowDialog() | Out-Null
+
+
+
+
+
 
 
 
