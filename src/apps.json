@@ -7,6 +7,13 @@
     "maxSeconds": 60
   },
   {
+    "id": "wecom",
+    "name": "企业微信",
+    "processes": ["WXWork", "WeCom"],
+    "hint": "点企业微信输入框的语音按钮开始录音",
+    "maxSeconds": 60
+  },
+  {
     "id": "qq",
     "name": "QQ",
     "processes": ["QQ", "QQNT", "QQScLauncher"],
@@ -21,20 +28,6 @@
     "maxSeconds": 60
   },
   {
-    "id": "douyin",
-    "name": "抖音",
-    "processes": ["Douyin", "抖音"],
-    "hint": "点抖音私信窗口的语音按钮开始录音",
-    "maxSeconds": 60
-  },
-  {
-    "id": "xiaohongshu",
-    "name": "小红书",
-    "processes": ["Xiaohongshu", "XhsApp", "小红书"],
-    "hint": "点小红书私信窗口的语音按钮开始录音",
-    "maxSeconds": 60
-  },
-  {
     "id": "feishu",
     "name": "飞书",
     "processes": ["Feishu", "Lark"],
@@ -45,21 +38,35 @@
     "id": "telegram",
     "name": "Telegram",
     "processes": ["Telegram"],
-    "hint": "点 Telegram 输入框的麦克风开始录音",
+    "hint": "点 Telegram 输入框右侧的麦克风开始录音",
     "maxSeconds": 60
   },
   {
     "id": "discord",
     "name": "Discord",
     "processes": ["Discord"],
-    "hint": "Discord 语音消息请用「发送语音消息」按钮",
+    "hint": "在输入框右侧点「发送语音消息」开始录音",
+    "maxSeconds": 60
+  },
+  {
+    "id": "teams",
+    "name": "Microsoft Teams",
+    "processes": ["Teams", "ms-teams"],
+    "hint": "在聊天输入框点麦克风图标开始录音",
+    "maxSeconds": 60
+  },
+  {
+    "id": "slack",
+    "name": "Slack",
+    "processes": ["slack"],
+    "hint": "点输入框旁的麦克风录一段语音片段",
     "maxSeconds": 60
   },
   {
     "id": "auto",
     "name": "任意软件（自动识别）",
     "processes": [],
-    "hint": "在任意软件里开始录音都算",
+    "hint": "在任意能录音的软件里开始录音都算",
     "maxSeconds": 60
   }
 ]

@@ -1,5 +1,12 @@
 ﻿# Changelog
 
+## v1.2.1 (2026-12-05)
+
+- 修正软件清单：**抖音 / 小红书电脑版根本没有语音消息功能**，已从配置中移除，
+  并在 README / bot-api 文档里说明"哪些软件用不了"以及怎么判断
+- 新增企业微信（WXWork）、Microsoft Teams、Slack 的配置
+- 文档强调前提：目标软件电脑端必须自己有录音按钮
+
 ## v1.2.0 (2026-12-05)
 
 从"只支持微信"扩展成通用语音条工具，并留出给机器人用的接口。
@@ -38,4 +45,5 @@
 - 批量优化 `src/Optimize-Batch.ps1`
 - 安装脚本 `install.ps1`（自动安装 AudioDeviceCmdlets、检查 ffmpeg / VB-CABLE、建桌面快捷方式）
 - 自测脚本 `tests/self-test.ps1`（含可选的虚拟声卡端到端测试）
+
 

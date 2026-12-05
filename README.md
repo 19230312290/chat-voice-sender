@@ -1,8 +1,8 @@
-# Chat Voice Sender · 语音条发送器
+﻿# Chat Voice Sender · 语音条发送器
 
 把任意 **wav / mp3 / m4a** 变成聊天软件里**真正的语音条**（绿色气泡），而不是文件卡片。
 
-支持 **微信 / QQ / 钉钉 / 抖音 / 小红书 / 飞书 / Telegram / Discord**，
+支持 **微信 / 企业微信 / QQ / 钉钉 / 飞书 / Telegram / Discord / Teams / Slack**，
 以及任何"按一下开始录音"的软件（`auto` 模式不挑软件）。
 
 > 这些软件的语音条只能由客户端自己录音产生（内部编码成 SILK / AMR，8–16 kHz 单声道），
@@ -15,7 +15,7 @@
 
 ## ✨ 特性
 
-- **多软件支持**：微信 / QQ / 钉钉 / 抖音 / 小红书 / 飞书 / Telegram / Discord，配置文件一行就能加新的
+- **多软件支持**：微信 / 企业微信 / QQ / 钉钉 / 飞书 / Telegram / Discord / Teams / Slack，配置文件一行就能加新的
 - **自动识别开始录音**：点完「播放」就不用管了——它盯着 Windows 的麦克风会话，**你一按录音就自动开始播**
 - **播完立刻提醒**：蜂鸣 + 任务栏闪烁 + 大字「播放结束，点停止」，不会让你多录几秒静音
 - **清晰度优化**：两遍式响度归一（目标 −18 LUFS / 真峰值 ≤ −2 dBTP），消除削波，去掉低频轰鸣和刺耳齿音
@@ -73,21 +73,39 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 - **另存优化版**：把处理后的版本存成 `xxx_wx.wav`
 - **取消/还原**：中途不想发了，一键还原（关窗口也会还原）
 
-### 支持的软件
+### 支持的软件（电脑端能录音的）
 
 | id | 软件 | 匹配进程 |
 |---|---|---|
 | `wechat` | 微信 | Weixin / WeChat |
+| `wecom` | 企业微信 | WXWork / WeCom |
 | `qq` | QQ | QQ / QQNT / QQScLauncher |
 | `dingtalk` | 钉钉 | DingTalk |
-| `douyin` | 抖音 | Douyin |
-| `xiaohongshu` | 小红书 | Xiaohongshu / XhsApp |
 | `feishu` | 飞书 | Feishu / Lark |
 | `telegram` | Telegram | Telegram |
 | `discord` | Discord | Discord |
+| `teams` | Microsoft Teams | Teams / ms-teams |
+| `slack` | Slack | slack |
 | `auto` | 任意软件 | （任何新出现的录音都算） |
 
 进程名对不上（软件改版）就用 `auto`，或者编辑 `src/apps.json` 加一条。
+
+### ⚠️ 哪些软件用不了
+
+这个工具的前提是**该软件的电脑版自己能录音**。以下这些**电脑端没有语音消息功能**，
+选了也等不到录音，请用手机端：
+
+| 软件 | 说明 |
+|---|---|
+| **抖音** | 电脑版私信只有文字/图片，没有语音消息 |
+| **小红书** | 电脑版私信同样没有语音 |
+| 微博 / B站私信 / 贴吧 | 电脑版都没有语音消息 |
+
+判断方法：在软件里找**输入框旁边有没有麦克风/语音按钮**。有，就能用；
+没有，那这个软件在电脑上根本发不出语音条，谁也没办法。
+
+> 补充：即便用 `auto` 模式也没用——检测的是"有人按了录音"，
+> 软件压根没这个按钮，就不会有录音会话出现。
 
 ### 命令行
 
@@ -215,3 +233,4 @@ audio cable (VB-CABLE), so the app records it as if it came from a microphone.
 - Plays automatically, then restores the audio devices
 - Two-pass loudness normalisation (−18 LUFS / −3 dBTP) to avoid clipping
 - CLI (`Send-Voice-Auto.ps1`) and local HTTP API (`BotServer.ps1`) for chat bots
+

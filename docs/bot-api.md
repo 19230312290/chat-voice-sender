@@ -1,4 +1,4 @@
-# 语音条机器人接口（给 AI 聊天机器人 / 自动化用）
+﻿# 语音条机器人接口（给 AI 聊天机器人 / 自动化用）
 
 两种方式，任选：
 
@@ -227,14 +227,20 @@ click_stop_button()        # 播完再点停止
 | id | 软件 | 默认匹配的进程 |
 |---|---|---|
 | `wechat` | 微信 | Weixin / WeChat |
+| `wecom` | 企业微信 | WXWork / WeCom |
 | `qq` | QQ | QQ / QQNT / QQScLauncher |
 | `dingtalk` | 钉钉 | DingTalk |
-| `douyin` | 抖音 | Douyin |
-| `xiaohongshu` | 小红书 | Xiaohongshu / XhsApp |
 | `feishu` | 飞书 | Feishu / Lark |
 | `telegram` | Telegram | Telegram |
 | `discord` | Discord | Discord |
+| `teams` | Microsoft Teams | Teams / ms-teams |
+| `slack` | Slack | slack |
 | `auto` | 任意软件 | （不限定进程，任何新出现的录音都算） |
 
 进程名对不上（新版本改名了）就直接用 `-App auto`，它不挑软件；
 或者改 `src/apps.json` 加一条。
+
+> **前提**：目标软件的**电脑版必须自己有语音消息功能**（输入框旁有麦克风按钮）。
+> 抖音、小红书、微博、B站私信这些电脑版没有语音，工具对它们无效——
+> 没有录音按钮就不会产生录音会话，`auto` 模式也一样等不到。
+
