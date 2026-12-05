@@ -1,0 +1,12 @@
+# Windows
+Thumbs.db
+desktop.ini
+
+# 生成物 / 临时文件
+*_wx.wav
+*.tmp
+*.log
+
+# 编辑器
+.vscode/
+.idea/
