@@ -9,6 +9,9 @@
 > 你没法直接把音频文件拖进去变成语音。本工具用**虚拟声卡**绕过这个限制：
 > 把音频送进「麦克风」，让软件自己去录。
 
+> **配套项目**：[rvc-voice-pipeline](https://github.com/19230312290/rvc-voice-pipeline)
+> —— 声线模型怎么练出来的（游戏 XP3 提取 → 逐页解密 → 素材质检 → RVC 训练）
+
 ![界面截图](docs/screenshot.png)
 
 ---
@@ -233,4 +236,5 @@ audio cable (VB-CABLE), so the app records it as if it came from a microphone.
 - Plays automatically, then restores the audio devices
 - Two-pass loudness normalisation (−18 LUFS / −3 dBTP) to avoid clipping
 - CLI (`Send-Voice-Auto.ps1`) and local HTTP API (`BotServer.ps1`) for chat bots
+
 
