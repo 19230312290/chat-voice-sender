@@ -1,6 +1,9 @@
 ﻿# Chat Voice Sender · 语音条发送器
 
-把任意 **wav / mp3 / m4a** 变成聊天软件里**真正的语音条**（绿色气泡），而不是文件卡片。
+**语音 AI 再好，也发不进微信。** 这个工具补的就是最后一公里：
+把任意 **wav / mp3 / m4a** 变成聊天软件里**真正的语音条**（绿色气泡），而不是一个文件卡片。
+
+> 它不造语音，它把语音送进聊天框。
 
 支持 **微信 / 企业微信 / QQ / 钉钉 / 飞书 / Telegram / Discord / Teams / Slack**，
 以及任何"按一下开始录音"的软件（`auto` 模式不挑软件）。
@@ -14,7 +17,7 @@
 
 ![演示](docs/demo.gif)
 
-*拖文件 → 点播放 → 你去软件里按录音 → 它自动播 → 播完提示你停止*（演示音频是测试音，实际用你的 TTS 音频）
+*左边是本工具，右边是微信——拖文件、点播放、你去按录音，它自动播完并提示停止*
 
 ---
 
@@ -27,6 +30,21 @@
 - **自动还原**：你点停止后自动把默认声卡换回去
 - **给机器人用的接口**：命令行 `Send-Voice-Auto.ps1` + 本地 HTTP API `BotServer.ps1`
 - **批量模式**：整个文件夹一键处理成适合语音条的版本
+
+## 🆚 它和「开源语音 chatbot」不是一回事
+
+| | 开源语音 chatbot | 这个工具 |
+|---|---|---|
+| 听得懂（ASR） | ✅ 内置 | ❌ 不管 |
+| 说得出（TTS） | ✅ 内置 | ❌ 不管（任何音频都行） |
+| 在**自己的 App/网页**里说话 | ✅ | ❌ |
+| 在**微信 / QQ / 钉钉**里发语音条 | ❌ 只能发文件 | ✅ **这就是它的活** |
+
+原因很实在：**微信个人号没有「发语音条」的开放接口**，语音条只能由客户端自己录。
+工具不去破解协议，而是用虚拟声卡让微信"自己录一遍"音频——所以它和任何 TTS / 变声器 /
+RVC 声线模型都能串联，不需要对方改代码。
+
+> 有官方语音 API 的平台（企业微信、钉钉、Telegram Bot）直接用 API 更干净，不需要本工具。
 
 ## 📊 效果实测
 
@@ -238,6 +256,7 @@ audio cable (VB-CABLE), so the app records it as if it came from a microphone.
 - Plays automatically, then restores the audio devices
 - Two-pass loudness normalisation (−18 LUFS / −3 dBTP) to avoid clipping
 - CLI (`Send-Voice-Auto.ps1`) and local HTTP API (`BotServer.ps1`) for chat bots
+
 
 
 
