@@ -12,7 +12,9 @@
 > **配套项目**：[rvc-voice-pipeline](https://github.com/19230312290/rvc-voice-pipeline)
 > —— 声线模型怎么练出来的（游戏 XP3 提取 → 逐页解密 → 素材质检 → RVC 训练）
 
-![界面截图](docs/screenshot.png)
+![演示](docs/demo.gif)
+
+*拖文件 → 点播放 → 你去软件里按录音 → 它自动播 → 播完提示你停止*（演示音频是测试音，实际用你的 TTS 音频）
 
 ---
 
@@ -236,5 +238,6 @@ audio cable (VB-CABLE), so the app records it as if it came from a microphone.
 - Plays automatically, then restores the audio devices
 - Two-pass loudness normalisation (−18 LUFS / −3 dBTP) to avoid clipping
 - CLI (`Send-Voice-Auto.ps1`) and local HTTP API (`BotServer.ps1`) for chat bots
+
 
 
