@@ -1,11 +1,16 @@
 ﻿<#
   WeChat Voice Sender - 图形界面
 
-  把音频拖进窗口 -> 自动切虚拟麦 -> 你在微信点录音 -> 点播放 -> 播完自动还原。
+  交互流程：
+    拖入音频 -> 点「播放」 -> 工具切好虚拟麦并等待
+    -> 你按住微信麦克风开始录音（Windows 音频会话出现 Active 会话，被检测到）
+    -> 工具自动开始播放
+    -> 播完立刻：蜂鸣 + 窗口闪烁 + 大字提示「播放结束，点微信停止」
+    -> 你点停止后，工具自动还原麦克风
 
-  参数（主要给自动化测试用）：
-    -SelfTest        只加载界面然后退出（验证 XAML）
-    -AutoTest        不开界面，跑一遍「处理 -> 切设备 -> 播放 -> 还原」
+  参数（自动化测试用）：
+    -SelfTest        只加载界面然后退出
+    -AutoTest        不开界面，跑一遍处理 + 播放 + 还原
     -TestFile <path> AutoTest 用的音频
     -NoOptimize      AutoTest 时跳过清晰度优化
 #>
@@ -13,7 +18,13 @@ param(
     [switch]$SelfTest,
     [switch]$AutoTest,
     [string]$TestFile,
-    [switch]$NoOptimize
+    [switch]$NoOptimize,
+    # ---- 以下为测试钩子 ----
+    [string]$PreloadFile = '',      # 启动时预载一个音频（省去拖拽）
+    [switch]$AutoFlow,              # 界面加载后自动点「播放」
+    [string]$PretendProcess = '',   # 把某个进程当作微信来检测（测试用）
+    [string]$FlowLog = '',          # 流程日志路径
+    [int]$AutoClose = 0             # N 秒后自动关窗（测试用）
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,7 +42,7 @@ trap {
 Import-Module (Join-Path $PSScriptRoot 'WeChatAudio.psm1') -Force
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
-# 隐藏控制台（WPF 窗口不受影响）
+# 隐藏控制台
 try {
     Add-Type -Name Con -Namespace Win32 -MemberDefinition @'
 [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
@@ -41,12 +52,35 @@ try {
     if ($h -ne [IntPtr]::Zero) { [void][Win32.Con]::ShowWindow($h, 0) }
 } catch { }
 
-$script:State = @{ File = $null; Duration = 0; Busy = $false }
+# 任务栏闪烁
+try {
+    Add-Type -Namespace Win32 -Name Flash -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)]
+public struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
+[DllImport("user32.dll")] public static extern bool FlashWindowEx(ref FLASHWINFO pwfi);
+public static void Do(IntPtr h) {
+    FLASHWINFO f = new FLASHWINFO();
+    f.cbSize = (uint)Marshal.SizeOf(f); f.hwnd = h;
+    f.dwFlags = 0x00000002 | 0x0000000C;  // FLASHW_TRAY | FLASHW_TIMERNOFG
+    f.uCount = 8; f.dwTimeout = 0;
+    FlashWindowEx(ref f);
+}
+'@
+} catch { }
+
+$script:State = @{
+    File         = $null
+    Duration     = 0
+    Phase        = 'idle'     # idle | waiting | playing | awaitstop
+    WaitDeadline = $null
+    QuietTicks   = 0
+    TmpWav       = $null
+}
 
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WeChat Voice Sender" Height="470" Width="560"
+        Title="WeChat Voice Sender" Height="500" Width="560"
         WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize"
         Background="#12141a" AllowDrop="True" FontFamily="Microsoft YaHei UI">
   <Window.Resources>
@@ -70,6 +104,7 @@ $xaml = @'
       </Style.Triggers>
     </Style>
   </Window.Resources>
+
   <Grid Margin="18">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
@@ -92,19 +127,17 @@ $xaml = @'
 
     <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="2,0,0,8">
       <CheckBox Name="OptCheck" IsChecked="True" Foreground="#cfd7e6" VerticalAlignment="Center"
-                Content="清晰度优化（-18 LUFS / 峰值 -3 dB，去低频轰鸣 + 轻去齿音）"/>
+                Content="清晰度优化（-18 LUFS / 峰值 -3 dB）"/>
     </StackPanel>
 
-    <TextBlock Grid.Row="3" Name="Status" Text="等待文件…" Foreground="#f0a04b" FontSize="13" Margin="0,0,0,12"
-               TextWrapping="Wrap"/>
+    <TextBlock Grid.Row="3" Name="Status" Text="等待文件…" Foreground="#f0a04b" FontSize="14" Margin="0,0,0,12"
+               TextWrapping="Wrap" LineHeight="22"/>
 
     <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
-      <Button Name="SaveBtn" Style="{StaticResource FlatButton}" Content="另存优化版" Width="112" Height="34" Margin="0,0,10,0" IsEnabled="False"
-              Background="#232a38" Foreground="#cfd7e6" BorderThickness="0"/>
-      <Button Name="RestoreBtn" Style="{StaticResource FlatButton}" Content="还原声卡" Width="96" Height="34" Margin="0,0,10,0"
-              Background="#232a38" Foreground="#cfd7e6" BorderThickness="0"/>
+      <Button Name="SaveBtn" Style="{StaticResource FlatButton}" Content="另存优化版" Width="112" Height="34" Margin="0,0,10,0" IsEnabled="False"/>
+      <Button Name="RestoreBtn" Style="{StaticResource FlatButton}" Content="取消/还原" Width="104" Height="34" Margin="0,0,10,0"/>
       <Button Name="PlayBtn" Style="{StaticResource FlatButton}" Content="播放" Width="140" Height="34" IsEnabled="False"
-              Background="#3b82f6" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
+              Background="#3b82f6" Foreground="White" FontWeight="SemiBold"/>
     </StackPanel>
   </Grid>
 </Window>
@@ -113,17 +146,132 @@ $xaml = @'
 $reader = New-Object System.Xml.XmlNodeReader ([xml]$xaml)
 $win = [Windows.Markup.XamlReader]::Load($reader)
 
-$dropZone    = $win.FindName('DropZone')
-$dropHint    = $win.FindName('DropHint')
-$fileText    = $win.FindName('FileText')
-$durText     = $win.FindName('DurText')
-$status      = $win.FindName('Status')
-$playBtn     = $win.FindName('PlayBtn')
-$restoreBtn  = $win.FindName('RestoreBtn')
-$optCheck    = $win.FindName('OptCheck')
-$saveBtn     = $win.FindName('SaveBtn')
+$dropZone   = $win.FindName('DropZone')
+$dropHint   = $win.FindName('DropHint')
+$fileText   = $win.FindName('FileText')
+$durText    = $win.FindName('DurText')
+$status     = $win.FindName('Status')
+$playBtn    = $win.FindName('PlayBtn')
+$restoreBtn = $win.FindName('RestoreBtn')
+$optCheck   = $win.FindName('OptCheck')
+$saveBtn    = $win.FindName('SaveBtn')
 
-# ---------------- 事件 ----------------
+# ---------------- 状态显示 ----------------
+
+$script:LogPath = if ($FlowLog) { $FlowLog } else { '' }
+if ($script:LogPath) { Remove-Item $script:LogPath -ErrorAction SilentlyContinue }
+function Write-Flow([string]$msg) {
+    if ($script:LogPath) { "$(Get-Date -Format 'HH:mm:ss.fff')  $msg" | Out-File $script:LogPath -Append -Encoding UTF8 }
+}
+
+$script:WatchNames = if ($PretendProcess) { @($PretendProcess) } else { @('Weixin', 'WeChat') }
+
+function ConvertTo-Brush([string]$hex) {
+    $h = $hex.TrimStart('#')
+    $c = [System.Windows.Media.Color]::FromRgb(
+        [Convert]::ToByte($h.Substring(0, 2), 16),
+        [Convert]::ToByte($h.Substring(2, 2), 16),
+        [Convert]::ToByte($h.Substring(4, 2), 16))
+    New-Object System.Windows.Media.SolidColorBrush $c
+}
+
+function Set-Status([string]$text, [string]$color = '#f0a04b', [double]$size = 14) {
+    $status.Text = $text
+    $status.Foreground = ConvertTo-Brush $color
+    $status.FontSize = $size
+}
+
+function Flash-Window {
+    try {
+        $helper = New-Object System.Windows.Interop.WindowInteropHelper($win)
+        if ($helper.Handle -ne [IntPtr]::Zero) { [Win32.Flash]::Do($helper.Handle) }
+    } catch { }
+}
+
+function Reset-Phase {
+    if ($script:Ticker) { $script:Ticker.Stop() }
+    if ($script:RestoreTimer) { $script:RestoreTimer.Stop() }
+    $script:State.Phase = 'idle'
+    $script:State.QuietTicks = 0
+    if ($script:State.TmpWav) {
+        Remove-Item $script:State.TmpWav -ErrorAction SilentlyContinue
+        $script:State.TmpWav = $null
+    }
+}
+
+# ---------------- 播放 ----------------
+
+function Start-Playback {
+    $script:State.Phase = 'playing'
+    Set-CablePlayback
+
+    Set-Status "▶ 正在播放…（你听不到，走的是虚拟线）" '#3b82f6'
+    Write-Flow "playing: 开始播放 $($script:State.Duration)s"
+    $script:Player = New-Object System.Media.SoundPlayer $script:State.TmpWav
+    $script:Player.Play()
+
+    # 播完 + 300ms 尾巴
+    $ms = [int](($script:State.Duration * 1000) + 300)
+    $script:RestoreTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:RestoreTimer.Interval = [TimeSpan]::FromMilliseconds($ms)
+    $script:RestoreTimer.Add_Tick({
+        $script:RestoreTimer.Stop()
+
+        # 立刻把扬声器还原，这样提示音是走你的音箱（不会被录进去）
+        Restore-DefaultPlayback
+        try { [System.Media.SystemSounds]::Asterisk.Play() } catch { }
+        Flash-Window
+
+        Set-Status "✅ 播放结束！现在点微信的『停止』发送" '#3ddc84' 18
+        Write-Flow "ended: 播放结束，提示用户停止录音"
+        $dropHint.Text = "说完啦，点微信停止 ↴"
+        $script:State.Phase = 'awaitstop'
+        $script:State.QuietTicks = 0
+    })
+    $script:RestoreTimer.Start()
+}
+
+# ---------------- 轮询：等录音开始 / 等录音结束 ----------------
+
+$script:Ticker = New-Object System.Windows.Threading.DispatcherTimer
+$script:Ticker.Interval = [TimeSpan]::FromMilliseconds(200)
+$script:Ticker.Add_Tick({
+    $phase = $script:State.Phase
+
+    if ($phase -eq 'waiting') {
+        if ($script:State.WaitDeadline -and (Get-Date) -gt $script:State.WaitDeadline) {
+            $script:Ticker.Stop()
+            Restore-DefaultDevices
+            Set-Status "等太久了（2 分钟没检测到微信录音），已还原声卡。再点一次『播放』重试。" '#e06c75'
+            Write-Flow "timeout: 等待超时"
+            $script:State.Phase = 'idle'
+            $playBtn.IsEnabled = $true
+            return
+        }
+        if (Test-WeChatRecording -ProcessNames $script:WatchNames) { Write-Flow "detected: 检测到微信录音"; Start-Playback }
+        return
+    }
+
+    if ($phase -eq 'awaitstop') {
+        if (Test-WeChatRecording -ProcessNames $script:WatchNames) {
+            $script:State.QuietTicks = 0
+        } else {
+            $script:State.QuietTicks++
+            if ($script:State.QuietTicks -ge 3) {   # 约 0.6 秒没有录音 = 你点停止了
+                $script:Ticker.Stop()
+                Restore-DefaultDevices
+                Set-Status "完成 ✅ 声卡已还原，可以发下一条了" '#7b8496' 13
+                Write-Flow "done: 录音结束，设备已还原"
+                $dropHint.Text = "已就绪"
+                $script:State.Phase = 'idle'
+                $script:State.TmpWav = $null
+                $playBtn.IsEnabled = $true
+            }
+        }
+    }
+})
+
+# ---------------- 界面事件 ----------------
 
 $win.Add_DragOver({
     param($s, $e)
@@ -141,31 +289,26 @@ $win.Add_Drop({
     $f = @($files)[0]
     if (-not (Test-Path -LiteralPath $f)) { return }
     if ($f -notmatch '\.(wav|mp3|m4a|flac|ogg|aac)$') {
-        $status.Text = "不支持这个格式（可拖 wav / mp3 / m4a / flac / ogg）"
+        Set-Status "不支持这个格式（可拖 wav / mp3 / m4a / flac / ogg）" '#e06c75'
         return
     }
-
+    Reset-Phase
     $script:State.File = $f
     $script:State.Duration = Get-MediaDuration -Path $f
     $fileText.Text = Split-Path $f -Leaf
     $durText.Text = ("{0:N1} 秒" -f $script:State.Duration)
     $playBtn.IsEnabled = $true
     $saveBtn.IsEnabled = $true
-
-    # 关键：在用户点微信录音之前就把麦克风切过去
-    try {
-        Set-CableRecording
-        $status.Text = "虚拟麦已就绪 ✅ 现在去微信点『录音』，回来点『播放』（立即开始）"
-        $dropHint.Text = "已就绪（虚拟麦已开）"
-    } catch {
-        $status.Text = "切虚拟麦失败：" + $_.Exception.Message
-    }
+    $dropHint.Text = "已就绪"
+    Set-Status "拖好了 👉 点『播放』，然后去微信按录音，我会自己开始播" '#f0a04b'
     $e.Handled = $true
 })
 
 $restoreBtn.Add_Click({
+    Reset-Phase
     Restore-DefaultDevices
-    $status.Text = "声卡已还原"
+    $playBtn.IsEnabled = [bool]$script:State.File
+    Set-Status "已取消，声卡已还原" '#7b8496' 13
 })
 
 $saveBtn.Add_Click({
@@ -173,64 +316,92 @@ $saveBtn.Add_Click({
     $src = $script:State.File
     $dst = [IO.Path]::Combine([IO.Path]::GetDirectoryName($src),
                               [IO.Path]::GetFileNameWithoutExtension($src) + '_wx.wav')
-    $status.Text = "正在生成优化版…"
+    Set-Status "正在生成优化版…"
     try {
         $r = Optimize-ForWeChat -Path $src -OutPath $dst
-        $status.Text = ("✅ 已保存 {0}`n     {1} LUFS / 峰值 {2} dB" -f (Split-Path $dst -Leaf), $r.OutLufs, $r.OutPeakDb)
+        Set-Status ("✅ 已保存 {0}`n     {1} LUFS / 峰值 {2} dB" -f (Split-Path $dst -Leaf), $r.OutLufs, $r.OutPeakDb) '#3ddc84'
     } catch {
-        $status.Text = "优化失败：" + $_.Exception.Message
+        Set-Status ("优化失败：" + $_.Exception.Message) '#e06c75'
     }
 })
 
-$playBtn.Add_Click({
-    if ($script:State.Busy -or -not $script:State.File) { return }
-    $script:State.Busy = $true
+function Begin-Send {
+    if ($script:State.Phase -ne 'idle' -or -not $script:State.File) { return }
     $playBtn.IsEnabled = $false
+    Write-Flow "开始处理：$($script:State.File)"
 
     $tmp = Join-Path $env:TEMP ("wechat_voice_" + [guid]::NewGuid().ToString('N') + ".wav")
     try {
         if ($optCheck.IsChecked) {
-            $status.Text = "正在做清晰度优化…"
+            Set-Status "正在做清晰度优化…"
             $r = Optimize-ForWeChat -Path $script:State.File -OutPath $tmp
-            $status.Text = ("优化完成：{0} LUFS / 峰值 {1} dB → 切声卡…" -f $r.OutLufs, $r.OutPeakDb)
+            Set-Status ("优化完成（{0} LUFS / 峰值 {1} dB），准备虚拟麦…" -f $r.OutLufs, $r.OutPeakDb) '#7b8496' 13
         } else {
-            $status.Text = "正在转码…"
+            Set-Status "正在转码…" '#7b8496' 13
             [void](Convert-ToWav -Path $script:State.File -OutPath $tmp)
         }
 
-        $script:TmpWav = $tmp
+        $script:State.TmpWav = $tmp
         $script:State.Duration = Get-MediaDuration -Path $tmp
 
-        Set-CableRecording   # 幂等：用户可能先拖了文件又重开过微信
-        Set-CablePlayback
+        Set-CableRecording
     } catch {
-        $status.Text = "出错：" + $_.Exception.Message
-        $script:State.Busy = $false
+        Set-Status ("出错：" + $_.Exception.Message) '#e06c75'
         $playBtn.IsEnabled = $true
         return
     }
 
-    # 立即播放，播完 + 2 秒尾巴自动还原
-    $status.Text = "▶ 正在播放…（你听不到，走的是虚拟线）"
-    $script:Player = New-Object System.Media.SoundPlayer $script:TmpWav
-    $script:Player.Play()
+    # 进入等待：等你按微信麦克风
+    $script:State.Phase = 'waiting'
+    $script:State.WaitDeadline = (Get-Date).AddMinutes(2)
+    $script:State.QuietTicks = 0
+    $script:Ticker.Start()
+    $dropHint.Text = "等你按微信录音…"
+    Set-Status "🎤 虚拟麦已就绪，现在去微信按住/点击麦克风开始说话 —— 检测到录音我会自动播放" '#3b82f6'
+    Write-Flow "waiting: 等待微信录音"
+}
 
-    $ms = [int](($script:State.Duration * 1000) + 2000)
-    $script:RestoreTimer = New-Object System.Windows.Threading.DispatcherTimer
-    $script:RestoreTimer.Interval = [TimeSpan]::FromMilliseconds($ms)
-    $script:RestoreTimer.Add_Tick({
-        $script:RestoreTimer.Stop()
-        Restore-DefaultDevices
-        Remove-Item $script:TmpWav -ErrorAction SilentlyContinue
-        $status.Text = "✅ 播完了 → 回微信点『停止』发送（声卡已还原）"
-        $script:State.Busy = $false
-        $playBtn.IsEnabled = $true
-    })
-    $script:RestoreTimer.Start()
+$playBtn.Add_Click({ Begin-Send })
+
+$win.Add_Closed({
+    if ($script:Ticker) { $script:Ticker.Stop() }
+    if ($script:RestoreTimer) { $script:RestoreTimer.Stop() }
+    Restore-DefaultDevices
 })
 
-$win.Add_Closed({ Restore-DefaultDevices })
+# ---------------- 测试钩子 ----------------
 
+if ($PreloadFile -and (Test-Path -LiteralPath $PreloadFile)) {
+    $script:State.File = $PreloadFile
+    $script:State.Duration = Get-MediaDuration -Path $PreloadFile
+    $fileText.Text = Split-Path $PreloadFile -Leaf
+    $durText.Text = ("{0:N1} 秒" -f $script:State.Duration)
+    $playBtn.IsEnabled = $true
+    $saveBtn.IsEnabled = $true
+    $dropHint.Text = "已就绪"
+    Set-Status "拖好了 👉 点『播放』，然后去微信按录音，我会自己开始播" '#f0a04b'
+}
+
+$win.Add_ContentRendered({
+    if ($AutoFlow) {
+        $script:AutoFlowTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:AutoFlowTimer.Interval = [TimeSpan]::FromSeconds(1)
+        $script:AutoFlowTimer.Add_Tick({
+            $script:AutoFlowTimer.Stop()
+            Begin-Send
+        })
+        $script:AutoFlowTimer.Start()
+    }
+    if ($AutoClose -gt 0) {
+        $script:AutoCloseTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:AutoCloseTimer.Interval = [TimeSpan]::FromSeconds($AutoClose)
+        $script:AutoCloseTimer.Add_Tick({
+            $script:AutoCloseTimer.Stop()
+            $win.Close()
+        })
+        $script:AutoCloseTimer.Start()
+    }
+})
 # ---------------- 自测 / 自动化 ----------------
 
 if ($SelfTest) {
@@ -269,4 +440,7 @@ if ($AutoTest) {
 }
 
 $win.ShowDialog() | Out-Null
+
+
+
 

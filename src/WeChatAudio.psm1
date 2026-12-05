@@ -1,4 +1,4 @@
-<#
+﻿<#
   共享模块：为微信语音条准备音频
 
   微信语音条只能由客户端自己录音产生（内部转 SILK，8–16 kHz 单声道），
@@ -213,6 +213,59 @@ function Get-MediaDuration {
     } catch { return 0 }
 }
 
+
+# ---------------- 录音检测 ----------------
+
+function Get-WeChatProcessIds {
+    <#
+      .SYNOPSIS
+        WeChat 各版本的进程名（4.x 是 Weixin，3.x 是 WeChat）。
+    #>
+    param([string[]]$Names = @('Weixin', 'WeChat'))
+    $names = $Names
+    @(Get-Process -ErrorAction SilentlyContinue |
+        Where-Object { $names -contains $_.ProcessName } |
+        Select-Object -ExpandProperty Id)
+}
+
+function Test-WeChatRecording {
+    <#
+      .SYNOPSIS
+        微信此刻是不是正在录音（在当前默认录音设备上有 Active 会话）。
+
+      .DESCRIPTION
+        Windows Core Audio 会给每次麦克风占用建一个 audio session。
+        微信一开录音，就能在设备的会话列表里看到它 Active 的会话，PID 对得上。
+
+      .PARAMETER ProcessNames
+        要匹配的进程名，默认 Weixin / WeChat（方便测试时换成别的进程）。
+    #>
+    param([string[]]$ProcessNames = @('Weixin', 'WeChat'))
+    try {
+        $col = (Get-AudioDevice -Recording).Device.AudioSessionManager.Sessions
+    } catch { return $false }
+    if (-not $col) { return $false }
+
+    $wechatIds = Get-WeChatProcessIds -Names $ProcessNames
+    if (-not $wechatIds) { return $false }
+
+    for ($i = 0; $i -lt $col.Count; $i++) {
+        $s = $col[$i]
+        if ("$($s.State)" -ne 'AudioSessionStateActive') { continue }
+        if ([int]$s.ProcessID -eq 0) { continue }
+        if ($wechatIds -contains [int]$s.ProcessID) { return $true }
+    }
+    return $false
+}
+
+# ---------------- 分步还原 ----------------
+
+function Restore-DefaultPlayback {
+    if ($script:OriginalPlayback) { Set-AudioDevice -Index $script:OriginalPlayback.Index | Out-Null }
+}
+function Restore-DefaultRecording {
+    if ($script:OriginalRecording) { Set-AudioDevice -Index $script:OriginalRecording.Index | Out-Null }
+}
 Export-ModuleMember -Function @(
     'Assert-Prerequisites',
     'Get-Lufs',
@@ -223,5 +276,11 @@ Export-ModuleMember -Function @(
     'Set-CableRecording',
     'Set-CablePlayback',
     'Restore-DefaultDevices',
-    'Get-MediaDuration'
+    'Get-MediaDuration',
+    'Get-WeChatProcessIds',
+    'Test-WeChatRecording',
+    'Restore-DefaultPlayback',
+    'Restore-DefaultRecording'
 )
+
+

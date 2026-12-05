@@ -38,10 +38,44 @@
 第一版工具就是踩了这个坑：点「播放」时才切设备，结果微信早绑在 iVCam 上了，
 录出来全是静音。现在的顺序是：
 
-1. **拖入文件** → 立刻把默认**麦克风**切到 `CABLE Output`（扬声器不动，你还能听别的）
-2. 你去微信点录音 → 麦克风一打开就是虚拟声卡
-3. **点播放** → 这时才把默认**扬声器**切到 `CABLE Input`，音频送进虚拟线
-4. 播完 +2 秒 → 两个设备一起还原
+1. **点「播放」** → 先把默认**麦克风**切到 `CABLE Output`（扬声器先不动），然后开始等
+2. 你去微信按录音 → 麦克风一打开就是虚拟声卡
+3. **检测到录音** → 把默认**扬声器**切到 `CABLE Input`，立刻播放
+4. 播完 → 立刻还原扬声器 + 提示你停止
+5. 你停止录音 → 约 0.6 秒后还原麦克风
+
+## 怎么知道微信开始录音了
+
+Windows 的 Core Audio 会为**每一次麦克风占用**建一个 *audio session*，
+挂在那个录音设备上，带有占用进程的 PID 和状态（Active / Inactive / Expired）。
+
+所以只要盯着当前默认录音设备的会话列表：
+
+```powershell
+# 简化示意
+$sessions = (Get-AudioDevice -Recording).Device.AudioSessionManager.Sessions
+$sessions | Where-Object { $_.State -eq 'AudioSessionStateActive' -and $_.ProcessID -ne 0 }
+```
+
+如果里面出现一个 **PID 属于 Weixin.exe / WeChat.exe 的 Active 会话**，
+就等于「用户刚按了微信的录音键」。工具用 200 ms 轮询这个信号，检测到就开始播。
+
+反过来，录音结束时会话状态会回到 Inactive / 消失，工具连续 3 次（约 0.6 秒）
+看不到 Active 会话，就认为你按了停止，于是把麦克风还回去。
+
+> 实测：用 ffmpeg 占住 `CABLE Output` 时，会话列表里立刻出现
+> `pid=<ffmpeg 的 PID> state=AudioSessionStateActive`；停掉后变回 Inactive。
+
+## 播完为什么要马上提醒
+
+微信录音会把「你按下停止」之前的一切都录进去。如果播完不提示，
+你多等 2 秒就多 2 秒静音，语音条白长一截。
+
+所以播完的瞬间做三件事：
+
+1. **立刻把扬声器还原**（这样提示音走你的音箱，不会被录进语音条）
+2. 放一声系统提示音 + **任务栏图标闪烁**
+3. 窗口状态变成绿色大字「✅ 播放结束！现在点微信的『停止』」
 
 ## 清晰度：为什么要动响度
 

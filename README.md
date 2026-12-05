@@ -1,4 +1,4 @@
-# WeChat Voice Sender · 微信语音条发送器
+﻿# WeChat Voice Sender · 微信语音条发送器
 
 把任意 **wav / mp3 / m4a** 变成微信里**真正的语音条**（绿色气泡），而不是一个文件卡片。
 
@@ -13,8 +13,10 @@
 ## ✨ 特性
 
 - **拖拽即用**：把音频拖进窗口就行
+- **自动识别微信录音**：点完「播放」就不用管了——它会盯着 Windows 的麦克风会话，**你一按微信录音就自动开始播**
+- **播完立刻提醒**：蜂鸣 + 任务栏闪烁 + 大字「播放结束，点微信停止」，不会让你多录几秒静音
 - **清晰度优化**：两遍式响度归一（目标 −18 LUFS / 真峰值 ≤ −2 dBTP），消除削波，去掉低频轰鸣和刺耳齿音
-- **自动切换声卡**：拖入文件就切麦克风，播放时切扬声器，播完自动还原
+- **自动还原**：你点停止后自动把默认声卡换回去
 - **批量模式**：整个文件夹一键处理成适合微信的版本
 - **命令行模式**：可以接在 TTS / 变声器后面做流水线
 
@@ -57,19 +59,20 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 双击桌面的 **WeChat Voice Sender**，或者直接运行 `launch.bat`：
 
-1. **把音频拖进窗口**
-   状态变成「虚拟麦已就绪 ✅ 现在去微信点『录音』」
-2. **去微信点麦克风开始录音**
-   （这时麦克风一打开就是虚拟声卡）
-3. **回来点「播放」**
-   立即播放（没有倒计时），播完 2 秒后自动还原声卡
-4. **回微信点「停止」**
-   得到一条绿色语音条
+1. **把音频拖进窗口** → 显示文件名和时长
+2. **点「播放」** → 工具切好虚拟麦，状态变成
+   「🎤 虚拟麦已就绪，现在去微信按住/点击麦克风开始说话」
+3. **去微信按录音** → 工具**检测到麦克风被占用**，自动开始播放（约 0.7 秒内）
+4. **播完的一瞬间**：扬声器响一声提示音 + 任务栏闪烁 + 窗口大字「✅ 播放结束！现在点微信的『停止』」
+5. **你点微信停止** → 约 0.6 秒后工具检测到录音结束，自动把声卡还原
+
+全程你只需要：拖文件 → 点播放 → 按录音 → 按停止。
 
 窗口里还有：
 
 - ☑ **清晰度优化**：默认开，播放前自动处理
 - **另存优化版**：把处理后的版本存成 `xxx_wx.wav`
+- **取消/还原**：中途不想发了，一键把声卡换回去（关窗口也会自动还原）
 
 ### 命令行
 
@@ -135,8 +138,17 @@ powershell -ExecutionPolicy Bypass -File src\Optimize-Batch.ps1 -Folder "D:\tts\
 ## 🧪 测试
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tests\self-test.ps1            # 不需要麦克风
-powershell -ExecutionPolicy Bypass -File tests\self-test.ps1 -WithAudio  # 会真的走一遍虚拟声卡
+# 基础自测：依赖、音频处理、界面加载（不需要麦克风）
+powershell -ExecutionPolicy Bypass -File tests\self-test.ps1
+
+# 加上虚拟声卡的真实播放
+powershell -ExecutionPolicy Bypass -File tests\self-test.ps1 -WithAudio
+
+# 端到端流程：用 ffmpeg 假装微信开始录音，验证「检测→自动播放→提示→还原」
+powershell -ExecutionPolicy Bypass -File tests\flow-test.ps1
+
+# 只验证录音检测逻辑
+powershell -ExecutionPolicy Bypass -File tests\detect-test.ps1
 ```
 
 ## 📄 许可
@@ -167,3 +179,4 @@ Requirements: Windows 10/11, PowerShell 5.1+, ffmpeg, VB-CABLE, AudioDeviceCmdle
 The critical detail: WeChat binds the microphone the moment you press *record*.
 Switch the default microphone **before** starting the recording — that is exactly what this
 tool does when you drop a file.
+
