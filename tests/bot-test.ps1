@@ -1,4 +1,4 @@
-<#
+﻿<#
   给机器人用的两种接口的测试：
     1. CLI 无人值守模式 Send-Voice-Auto.ps1
     2. 本地 HTTP API BotServer.ps1
@@ -8,6 +8,13 @@
 param([switch]$SkipApi)
 
 $ErrorActionPreference = 'Stop'
+Import-Module AudioDeviceCmdlets
+$initialPlayback = (Get-AudioDevice -Playback).ID
+$initialRecording = (Get-AudioDevice -Recording).ID
+
+function Test-DevicesRestored {
+    (Get-AudioDevice -Playback).ID -eq $initialPlayback -and (Get-AudioDevice -Recording).ID -eq $initialRecording
+}
 $repo = Split-Path $PSScriptRoot -Parent
 $auto = Join-Path $repo 'src\Send-Voice-Auto.ps1'
 $srv  = Join-Path $repo 'src\BotServer.ps1'
@@ -56,7 +63,7 @@ Check 'CLI 检测到录音' ($parsed -and $parsed.detectedBy) ''
 Import-Module AudioDeviceCmdlets
 $pb = (Get-AudioDevice -Playback).Name
 $rc = (Get-AudioDevice -Recording).Name
-Check 'CLI 后设备已还原' ($pb -notlike '*CABLE*' -and $rc -notlike '*CABLE*') "playback=$pb recording=$rc"
+Check 'CLI 后设备已还原' (Test-DevicesRestored) "playback=$pb recording=$rc"
 
 if ($SkipApi) {
     Remove-Item $tone -ErrorAction SilentlyContinue
@@ -99,18 +106,12 @@ try {
 
     $pb2 = (Get-AudioDevice -Playback).Name
     $rc2 = (Get-AudioDevice -Recording).Name
-    Check 'API 后设备已还原' ($pb2 -notlike '*CABLE*' -and $rc2 -notlike '*CABLE*') "playback=$pb2 recording=$rc2"
+    Check 'API 后设备已还原' (Test-DevicesRestored) "playback=$pb2 recording=$rc2"
 }
 finally {
     try { Invoke-RestMethod "http://127.0.0.1:$port/cancel" -Method Post -TimeoutSec 5 | Out-Null } catch { }
     Stop-Process -Id $api.Id -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 1
-    Import-Module AudioDeviceCmdlets
-    $d = (Get-AudioDevice -Playback).Name
-    if ($d -like '*CABLE*') {
-        $rt = Get-AudioDevice -List | Where-Object { $_.Type -eq 'Playback' -and $_.Name -like '*Realtek*' } | Select-Object -First 1
-        if ($rt) { Set-AudioDevice -Index $rt.Index | Out-Null }
-    }
     Remove-Item $tone -ErrorAction SilentlyContinue
 }
 

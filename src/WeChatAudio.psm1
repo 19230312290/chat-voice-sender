@@ -46,13 +46,17 @@ function Get-Lufs {
       .SYNOPSIS
         读整段音频的积分响度（LUFS）和真峰值（dBTP），用 ffmpeg 的 loudnorm 测量。
     #>
-    param([Parameter(Mandatory)][string]$Path)
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [string]$PreFilter = 'anull'
+    )
 
     $ErrorActionPreference = 'Continue'
-    $out = (& ffmpeg -hide_banner -nostats -i "$Path" -af "loudnorm=print_format=json" -f null - 2>&1 | Out-String)
+    $out = (& ffmpeg -hide_banner -nostats -i "$Path" -map 0:a:0 -af "$PreFilter,loudnorm=print_format=json" -f null - 2>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw "音频测量失败：$Path`n$out" }
     $i  = [regex]::Match($out, '"input_i"\s*:\s*"(-?[\d.]+)"').Groups[1].Value
     $tp = [regex]::Match($out, '"input_tp"\s*:\s*"(-?[\d.]+)"').Groups[1].Value
-    if (-not $i) { throw "读不到响度（文件可能是空的）：$Path" }
+    if (-not $i -or -not $tp) { throw "读不到有效响度，请检查是否静音、过短或混合后左右声道抵消：$Path" }
 
     [pscustomobject]@{
         Path            = $Path
@@ -64,7 +68,7 @@ function Get-Lufs {
 function Convert-ToWav {
     <#
       .SYNOPSIS
-        任意音频 -> 单声道 PCM wav（SoundPlayer 只能放 wav）。
+        任意音频 -> 单声道 PCM wav（供 WinMM 播放）。
     #>
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -80,15 +84,7 @@ function Convert-ToWav {
 function Optimize-ForWeChat {
     <#
       .SYNOPSIS
-        两遍式处理：先测响度，再按目标增益渲染。
-
-      .DESCRIPTION
-        处理链：80 Hz 高通 -> 轻去齿音 -> 320 Hz 减 1 dB / 3.2 kHz 加 1.2 dB
-                -> 增益到目标响度 -> 峰值限幅
-        目标默认 -18 LUFS / 真峰值 -2 dBTP，给微信的 AGC 和 SILK 编码留余量。
-
-        为什么降到 -18：微信会自己 AGC，喂太响（尤其削波）会在编码前就失真；
-        喂太轻又会把底噪抬起来。实测 -18 LUFS / 峰值 -3 dB 左右最稳。
+        在单声道语音上均衡、轻压缩后测响度，限幅后复测最终 PCM 的真峰值。
     #>
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -99,34 +95,46 @@ function Optimize-ForWeChat {
     )
 
     $before = Get-Lufs -Path $Path
-    $gain = $TargetLufs - $before.IntegratedLufs
-    if ($gain -gt 18) { $gain = 18 }
-    if ($gain -lt -18) { $gain = -18 }
+    $culture = [Globalization.CultureInfo]::InvariantCulture
 
+    # 阈值跟随原片响度，避免固定阈值只压响素材。保留轻声和辅音，不全程去齿音。
+    $thresholdDb = [math]::Max(-36.0, [math]::Min(0.0, $before.IntegratedLufs + 4.0))
+    $threshold = [math]::Pow(10, $thresholdDb / 20).ToString('F6', $culture)
     $base = @(
-        'highpass=f=80'
-        'deesser=i=0.25'
-        'equalizer=f=320:t=q:w=1.2:g=-1'
-        'equalizer=f=3200:t=q:w=1.2:g=1.2'
-    )
+        "aformat=sample_fmts=fltp:sample_rates=${SampleRate}:channel_layouts=mono"
+        'highpass=f=75'
+        'equalizer=f=300:t=q:w=1:g=-1.5'
+        'equalizer=f=3000:t=q:w=0.85:g=2.5'
+        "acompressor=threshold=${threshold}:ratio=2:attack=3:release=90"
+    ) -join ','
 
-    $render = {
-        param($volumeDb, $limit)
-        $chain = (@($base) + ('volume={0:F2}dB' -f $volumeDb) + ("alimiter=limit={0}:level=disabled" -f $limit)) -join ','
-        $ErrorActionPreference = 'Continue'
-        & ffmpeg -hide_banner -loglevel error -y -i "$Path" -ac 1 -ar $SampleRate -c:a pcm_s16le -af $chain "$OutPath"
-    }
+    # 测量和渲染使用完全相同的混音和处理链，尤其是双声道输入。
+    $prepared = Get-Lufs -Path $Path -PreFilter $base
+    $gain = [math]::Max(-18.0, [math]::Min(18.0, $TargetLufs - $prepared.IntegratedLufs))
+    $gainText = $gain.ToString('F2', $culture)
 
-    & $render $gain '0.79'
-    if (-not (Test-Path -LiteralPath $OutPath)) { throw "处理失败：$Path" }
+    # 在 192 kHz 限峰，预留 0.5 dB 给回采样。补偿前瞻延迟，保留句尾。
+    $limit = [math]::Pow(10, ($MaxPeakDb - 0.5) / 20).ToString('F6', $culture)
+    $chain = @(
+        $base
+        "volume=${gainText}dB"
+        'aresample=192000'
+        "alimiter=limit=${limit}:attack=5:release=60:level=0:latency=1"
+        "aresample=$SampleRate"
+    ) -join ','
 
-    $after = Get-Lufs -Path $OutPath
-    # 限幅后如果峰值还是超了，再多压一点
-    if ($after.TruePeakDb -gt $MaxPeakDb) {
-        $extra = $MaxPeakDb - $after.TruePeakDb
-        & $render ($gain + $extra) '0.7'
+    $trim = 0.0
+    for ($pass = 0; $pass -lt 2; $pass++) {
+        # 复测超限时只在限幅器后衰减，避免重新触发压缩导致峰值不变。
+        $filter = $chain
+        if ($trim -lt 0) { $filter += ',volume=' + $trim.ToString('F2', $culture) + 'dB' }
+        & ffmpeg -hide_banner -loglevel error -y -i "$Path" -map 0:a:0 -af $filter -c:a pcm_s16le "$OutPath"
+        if ($LASTEXITCODE -ne 0) { throw "音频处理失败：$Path" }
         $after = Get-Lufs -Path $OutPath
+        if ($after.TruePeakDb -le $MaxPeakDb) { break }
+        $trim = $MaxPeakDb - $after.TruePeakDb - 0.1
     }
+    if ($after.TruePeakDb -gt $MaxPeakDb) { throw "输出真峰值仍超限：$($after.TruePeakDb) dBTP" }
 
     [pscustomobject]@{
         Path           = $Path
@@ -135,7 +143,7 @@ function Optimize-ForWeChat {
         InPeakDb       = [math]::Round($before.TruePeakDb, 2)
         OutLufs        = [math]::Round($after.IntegratedLufs, 2)
         OutPeakDb      = [math]::Round($after.TruePeakDb, 2)
-        GainDb         = [math]::Round($gain, 2)
+        GainDb         = [math]::Round(($gain + $trim), 2)
     }
 }
 
@@ -275,6 +283,8 @@ function Get-WeChatDevices {
 function Save-DefaultDevices {
     if (-not $script:OriginalPlayback) {
         $script:OriginalPlayback  = Get-AudioDevice -Playback
+    }
+    if (-not $script:OriginalRecording) {
         $script:OriginalRecording = Get-AudioDevice -Recording
     }
 }
@@ -288,10 +298,35 @@ function Set-CableRecording {
         要在用户点「微信录音」之前调用：微信是点录音那一刻打开麦克风的，
         之后再切默认设备它已经绑住旧设备了。
     #>
-    Save-DefaultDevices
+    Initialize-CablePlayer
     $d = Get-WeChatDevices
+    if (-not $script:OriginalRecording) { $script:OriginalRecording = Get-AudioDevice -Recording }
     if (-not $d.Recording) { throw "找不到 CABLE Output 设备" }
     Set-AudioDevice -Index $d.Recording.Index | Out-Null
+}
+
+function Initialize-CablePlayer {
+    if (-not ('ChatVoiceSender.CablePlayer' -as [type])) {
+        Add-Type -Path (Join-Path $PSScriptRoot 'CablePlayer.cs') -ErrorAction Stop
+    }
+}
+
+function Start-CableAudio {
+    # 异步播放时由界面在播完或取消时 Dispose；同步播放在此处关闭设备。
+    param([Parameter(Mandatory)][string]$Path, [switch]$Wait)
+    Initialize-CablePlayer
+    $device = (Get-WeChatDevices).Playback
+    if (-not $device) { throw "找不到 CABLE Input，已停止播放" }
+    $wav = (Get-Item -LiteralPath $Path -ErrorAction Stop).FullName
+    $player = [ChatVoiceSender.CablePlayer]::new($wav, $device.Name)
+    try {
+        $player.Play($Wait.IsPresent)
+        if (-not $Wait) { return $player }
+    } catch {
+        $player.Dispose()
+        throw
+    }
+    $player.Dispose()
 }
 
 function Set-CablePlayback {
@@ -390,6 +425,7 @@ Export-ModuleMember -Function @(
     'Save-DefaultDevices',
     'Set-CableRecording',
     'Set-CablePlayback',
+    'Start-CableAudio',
     'Restore-DefaultDevices',
     'Get-MediaDuration',
     'Get-WeChatProcessIds',

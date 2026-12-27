@@ -1,6 +1,13 @@
-# 端到端流程测试：假装微信开始录音（用 ffmpeg 占住 CABLE Output），
+﻿# 端到端流程测试：假装微信开始录音（用 ffmpeg 占住 CABLE Output），
 # 验证界面会「检测到录音 -> 自动播放 -> 播放结束提示 -> 录音停止后还原设备」
 $ErrorActionPreference = 'Stop'
+Import-Module AudioDeviceCmdlets
+$initialPlayback = (Get-AudioDevice -Playback).ID
+$initialRecording = (Get-AudioDevice -Recording).ID
+
+function Test-DevicesRestored {
+    (Get-AudioDevice -Playback).ID -eq $initialPlayback -and (Get-AudioDevice -Recording).ID -eq $initialRecording
+}
 
 $repo = Split-Path $PSScriptRoot -Parent
 $ui   = Join-Path $repo 'src\VoiceSender.ps1'
@@ -16,7 +23,7 @@ $app = Start-Process -FilePath powershell -ArgumentList @(
     '-PretendProcess', 'ffmpeg',
     '-FlowLog', $log,
     '-AutoClose', '45'
-) -PassThru
+) -PassThru -WindowStyle Hidden
 
 # 等界面起来并进入等待状态
 Start-Sleep -Seconds 5
@@ -60,7 +67,7 @@ $nowPb = (Get-AudioDevice -Playback).Name
 $nowRc = (Get-AudioDevice -Recording).Name
 Write-Host ("  playback = {0}" -f $nowPb)
 Write-Host ("  recording = {0}" -f $nowRc)
-if ($nowPb -like '*CABLE*' -or $nowRc -like '*CABLE*') {
+if (-not (Test-DevicesRestored)) {
     Write-Host "  [FAIL] 设备没还原" -ForegroundColor Red
     $ok = $false
 }

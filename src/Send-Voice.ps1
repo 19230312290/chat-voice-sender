@@ -9,7 +9,7 @@
     1. 处理音频（默认做清晰度优化）
     2. 切默认麦克风到 CABLE Output
     3. 提示你去微信点「录音」
-    4. 回车 -> 播放（同时把扬声器也切过去）
+    4. 回车 -> 直接向虚拟声卡播放
     5. 录音停止后回车 -> 还原默认设备
 #>
 param(
@@ -58,9 +58,7 @@ try {
     Read-Host "  开始录音后按回车" | Out-Null
     Start-Sleep -Milliseconds 400
 
-    Set-CablePlayback
-    $player = New-Object System.Media.SoundPlayer $tmp
-    $player.PlaySync()
+    Start-CableAudio -Path $tmp -Wait
     Start-Sleep -Milliseconds $TailMs
 
     Write-Host ("  已播完 - 去 {0} 点『停止』发送。" -f $profile.name) -ForegroundColor Green

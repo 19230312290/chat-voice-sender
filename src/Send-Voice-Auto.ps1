@@ -1,11 +1,11 @@
-<#
+﻿<#
   Chat Voice Sender - 无人值守模式（给脚本 / AI 机器人 / HTTP 服务调用）
 
   流程：
     1. 处理音频（默认清晰度优化）
     2. 记录当前占麦情况，把默认麦克风切到虚拟声卡
     3. 等你指定的软件开始录音（检测 Windows 音频会话）
-    4. 切扬声器、播放
+    4. 直接向虚拟声卡播放
     5. 还原设备
 
   用法：
@@ -105,13 +105,8 @@ try {
     $script:Status.detectedBy = $hit.ProcessName
     Set-Phase 'playing'
 
-    Set-CablePlayback
-    $player = New-Object System.Media.SoundPlayer $tmp
-    $player.Play()
-    Start-Sleep -Milliseconds ([int]($dur * 1000) + 300)
-
-    # 播完先还原扬声器（这样提示音不会进麦克风）
-    Restore-DefaultPlayback
+    Start-CableAudio -Path $tmp -Wait
+    Start-Sleep -Milliseconds 300
     if ($Beep) { try { [System.Media.SystemSounds]::Asterisk.Play() } catch { } }
 
     $script:Status.playedMs = [int]$sw.Elapsed.TotalMilliseconds

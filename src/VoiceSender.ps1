@@ -192,7 +192,8 @@ $xaml = @'
         <ComboBox Name="AppCombo" Style="{StaticResource DarkCombo}" Width="190" Height="28" VerticalContentAlignment="Center"/>
       </StackPanel>
       <CheckBox Grid.Column="1" Name="OptCheck" IsChecked="True" Foreground="#cfd7e6"
-                HorizontalAlignment="Right" VerticalAlignment="Center" Content="清晰度优化"/>
+                HorizontalAlignment="Right" VerticalAlignment="Center" Content="清晰度优化"
+                ToolTip="建议用原音频。已另存的 _wx.wav 请取消勾选，避免重复处理。"/>
     </Grid>
 
     <TextBlock Grid.Row="3" Name="Status" Text="等待文件…" Foreground="#f0a04b" FontSize="14" Margin="0,0,0,12"
@@ -259,7 +260,15 @@ function Flash-Window {
     } catch { }
 }
 
+function Stop-VoicePlayback {
+    if ($script:Player) {
+        $script:Player.Dispose()
+        $script:Player = $null
+    }
+}
+
 function Reset-Phase {
+    Stop-VoicePlayback
     if ($script:Ticker) { $script:Ticker.Stop() }
     if ($script:RestoreTimer) { $script:RestoreTimer.Stop() }
     $script:State.Phase = 'idle'
@@ -274,12 +283,18 @@ function Reset-Phase {
 
 function Start-Playback {
     $script:State.Phase = 'playing'
-    Set-CablePlayback
+    try {
+        $script:Player = Start-CableAudio -Path $script:State.TmpWav
+    } catch {
+        Reset-Phase
+        Restore-DefaultDevices
+        $playBtn.IsEnabled = $true
+        Set-Status ("虚拟声卡播放失败：" + $_.Exception.Message) '#e06c75'
+        return
+    }
 
     Set-Status "▶ 正在播放…（你听不到，走的是虚拟线）" '#3b82f6'
     Write-Flow "playing: 开始播放 $($script:State.Duration)s"
-    $script:Player = New-Object System.Media.SoundPlayer $script:State.TmpWav
-    $script:Player.Play()
 
     # 播完 + 300ms 尾巴
     $ms = [int](($script:State.Duration * 1000) + 300)
@@ -288,8 +303,7 @@ function Start-Playback {
     $script:RestoreTimer.Add_Tick({
         $script:RestoreTimer.Stop()
 
-        # 立刻把扬声器还原，这样提示音是走你的音箱（不会被录进去）
-        Restore-DefaultPlayback
+        Stop-VoicePlayback
         try { [System.Media.SystemSounds]::Asterisk.Play() } catch { }
         Flash-Window
 
@@ -337,6 +351,7 @@ $script:Ticker.Add_Tick({
                 Write-Flow "done: 录音结束，设备已还原"
                 $dropHint.Text = "已就绪"
                 $script:State.Phase = 'idle'
+                Remove-Item -LiteralPath $script:State.TmpWav -ErrorAction SilentlyContinue
                 $script:State.TmpWav = $null
                 $playBtn.IsEnabled = $true
             }
@@ -366,6 +381,7 @@ $win.Add_Drop({
         return
     }
     Reset-Phase
+    Restore-DefaultDevices
     $script:State.File = $f
     $script:State.Duration = Get-MediaDuration -Path $f
     $fileText.Text = Split-Path $f -Leaf
@@ -441,8 +457,7 @@ function Begin-Send {
 $playBtn.Add_Click({ Begin-Send })
 
 $win.Add_Closed({
-    if ($script:Ticker) { $script:Ticker.Stop() }
-    if ($script:RestoreTimer) { $script:RestoreTimer.Stop() }
+    Reset-Phase
     Restore-DefaultDevices
 })
 
@@ -501,17 +516,16 @@ if ($AutoTest) {
 
     $dur = Get-MediaDuration -Path $tmp
     Write-Output "before: playback=$((Get-AudioDevice -Playback).Name) recording=$((Get-AudioDevice -Recording).Name)"
-    Set-CableRecording
-    Set-CablePlayback
-    Write-Output "switched: playback=$((Get-AudioDevice -Playback).Name) recording=$((Get-AudioDevice -Recording).Name)"
-
-    $p = New-Object System.Media.SoundPlayer $tmp
-    $p.Play()
-    Write-Output ("playing {0:N1}s ..." -f $dur)
-    Start-Sleep -Milliseconds ([int]($dur * 1000) + 1800)
-
-    Restore-DefaultDevices
-    Remove-Item $tmp -ErrorAction SilentlyContinue
+    try {
+        Set-CableRecording
+        $p = Start-CableAudio -Path $tmp
+        Write-Output "playing: playback=$((Get-AudioDevice -Playback).Name) recording=$((Get-AudioDevice -Recording).Name)"
+        Start-Sleep -Milliseconds ([int]($dur * 1000) + 300)
+    } finally {
+        if ($p) { $p.Dispose() }
+        Restore-DefaultDevices
+        Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
+    }
     Write-Output "restored: playback=$((Get-AudioDevice -Playback).Name) recording=$((Get-AudioDevice -Recording).Name)"
     exit 0
 }
